@@ -53,6 +53,12 @@
  * then stamped white stripes down whole blocks. Collision stays "r".
  * See "Plain gray roads" in docs/NOTES.md.
  *
+ * Ridgeview's south trailhead reuses the Brick City park idea (board +
+ * rail fence + gate gap) with alpine paint: a wooden TRAILS trailhead
+ * sign and rustic rails from RIDGEVIEW_PARK_ENTRANCE. Rails are paint
+ * only — same as Brick City's park fences — so the dirt spine stays
+ * walkable. See "Town park entrances" in docs/NOTES.md.
+ *
  * Runner letters (the pictures are drawn as text so the outline is easy
  * to see in the source):
  *   o outline   C cap   P panel   B brim   H hair
@@ -65,6 +71,7 @@
 
 import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, COLS, LANDMARKS, ROWS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
 import { compositionFor } from "@/game/buildingKit";
+import { RIDGEVIEW_PARK_ENTRANCE } from "@/game/maps/layouts/ridgeviewLayout";
 import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
 import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
@@ -2115,6 +2122,13 @@ export function renderWorld(state, waterFrame = 0) {
     if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
     if (isRidge) drawRidgePlazaExtras(ctx);
     if (mountainPlace) drawGate(ctx, world.mountainOpen, scene, mountainPlace);
+    // Same order as Brick City: rails first, then the trailhead board so
+    // letters sit on top of any rail that brushes the entrance tile.
+    if (isRidge) {
+      drawAreaFences(ctx, scene);
+      const parkSign = scenePart(scene, "park");
+      if (parkSign) drawTrailheadSign(ctx, parkSign);
+    }
   }
   // One welcome post per map.
   const signs = world.signs || CITY_SIGNS;
@@ -2129,8 +2143,12 @@ export function renderWorld(state, waterFrame = 0) {
   return canvas;
 }
 
-/** Generic scenery boards for non–Brick City maps (same building drawers). */
-function sceneryLayoutForWorld(world) {
+/**
+ * Generic scenery boards for non–Brick City maps. Ridgeview also gets the
+ * trailhead park entrance (wooden TRAILS board + rustic rails) from
+ * RIDGEVIEW_PARK_ENTRANCE so tests and paint share one list.
+ */
+export function sceneryLayoutForWorld(world) {
   const buildings = world.buildings || [];
   const origin = (id) => {
     const building = buildings.find((item) => item.id === id);
@@ -2145,6 +2163,7 @@ function sceneryLayoutForWorld(world) {
   const cafe = origin("cafe");
   const depot = (world.places || []).find((p) => p.id === "depot");
   const initials = (world.info?.name || "??").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "??";
+  const parkScene = world.id === "ridgeview" ? parkEntranceScene(RIDGEVIEW_PARK_ENTRANCE) : { signs: [], fences: [] };
   return {
     signs: [
       boardRect("home", "INN", home.x + 70, home.y + 2),
@@ -2162,6 +2181,7 @@ function sceneryLayoutForWorld(world) {
         w: 5 * 4,
         h: 5,
       },
+      ...parkScene.signs,
       ...(world.signs || []).map((sign) => ({
         id: sign.id,
         kind: "city",
@@ -2172,8 +2192,74 @@ function sceneryLayoutForWorld(world) {
         h: TILE,
       })),
     ],
-    fences: [],
+    fences: parkScene.fences,
   };
+}
+
+/**
+ * Turn tile-based park entrance data into pixel boards and rails.
+ * Fence posts are inset so the dirt gate tiles (tx 12–13) stay clear.
+ */
+function parkEntranceScene(entrance) {
+  if (!entrance?.sign) return { signs: [], fences: [] };
+  const scale = 2;
+  const text = entrance.sign.text;
+  // Wide enough for the mini font at 2× plus a wood frame.
+  const w = text.length * 4 * scale + 16;
+  const h = 5 * scale + 20;
+  const signs = [
+    {
+      id: entrance.sign.id,
+      kind: "trailhead",
+      text,
+      x: entrance.sign.tx * TILE + 2,
+      y: entrance.sign.ty * TILE + 2,
+      w,
+      h,
+    },
+  ];
+  const fences = (entrance.fences || []).map((fence) => {
+    if (fence.kind === "h") {
+      return hFence(
+        fence.id,
+        fence.tx * TILE + 8,
+        fence.ty * TILE + 14,
+        Math.max(8, fence.len * TILE - 16),
+      );
+    }
+    return vFence(
+      fence.id,
+      fence.tx * TILE + 8,
+      fence.ty * TILE + 2,
+      Math.max(8, fence.len * TILE - 4),
+    );
+  });
+  return { signs, fences };
+}
+
+/**
+ * Alpine wooden trailhead board — two posts, a plank face, a small peak
+ * cap, and a readable label. Original pixels; not the cream city board.
+ */
+function drawTrailheadSign(ctx, sign) {
+  if (!sign) return;
+  const theme = activeTheme;
+  const x = sign.x;
+  const y = sign.y;
+  const w = sign.w;
+  const h = Math.max(22, sign.h - 8);
+  const wood = theme.chaletWood || "#3e2a18";
+  const woodLit = theme.chaletWoodLit || "#6b4428";
+  // Twin posts under the plank.
+  box(ctx, x + 4, y + 10, 5, 26, wood, woodLit, "#1a1008");
+  box(ctx, x + w - 9, y + 10, 5, 26, wood, woodLit, "#1a1008");
+  // Weathered cedar plank (Auburn / Chamonix trailhead mood).
+  box(ctx, x, y + 2, w, h, "#c4a06a", "#e8d0a4", "#8a6840");
+  ink(ctx, x + 2, y + 4, w - 4, 3, theme.accentTeal || "#2f6f6a");
+  // Tiny peak mark above the board — original chevron, not a brand mark.
+  ink(ctx, x + w / 2 - 4, y - 4, 8, 4, theme.accentTeal || "#2f6f6a");
+  ink(ctx, x + w / 2 - 2, y - 6, 4, 4, theme.accentWhite || "#f7f7f7");
+  paintOutlinedText(ctx, sign.text, x + 8, y + 10, "#1c140f", 2);
 }
 
 function drawLandmarksFrom(ctx, landmarks) {

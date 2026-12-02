@@ -23,7 +23,9 @@
  * in docs/NOTES.md.
  *
  * Building / place / NPC lists live beside the layout in each town file.
- * See "Town layouts" in docs/NOTES.md.
+ * Park / trailhead entrances (sign + paint-only fence + gate tiles) also
+ * live there — see RIDGEVIEW_PARK_ENTRANCE and "Town park entrances"
+ * in docs/NOTES.md. Rails are scenery, not stamped ground letters.
  */
 
 import {

@@ -3,13 +3,16 @@
  * Ridgeview town map — trail / mountain town at TOWN_MAP size.
  *
  * Layout lives in layouts/ridgeviewLayout.js (winding valley street,
- * plaza church, hillside chalets, Gold Rush storefronts, switchbacks).
+ * plaza church, hillside chalets, Gold Rush storefronts, switchbacks,
+ * and the south trailhead park entrance: wooden TRAILS sign, paint-only
+ * rail fence, Wren Vale beside the park mat).
  * This file only assembles that data into a walkable world.
  *
  * Look: townThemes.js gives Ridgeview alpine grass, conifers, Chamonix
  * chalets, and Auburn false-front shops. Original pixels only.
  *
- * See "Town layouts" and "Town themes and palettes" in docs/NOTES.md.
+ * See "Town layouts", "Town park entrances", and "Town themes and
+ * palettes" in docs/NOTES.md.
  */
 
 import { CITIES } from "@/lib/constants";
@@ -22,6 +25,7 @@ import {
   RIDGEVIEW_LAYOUT,
   RIDGEVIEW_MOUNTAIN_TRAIL,
   RIDGEVIEW_NPCS,
+  RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
   RIDGEVIEW_SIGNS,
   RIDGEVIEW_TRACK_SIGNS,
@@ -32,6 +36,7 @@ export const RIDGEVIEW_INFO = CITIES.ridgeview;
 export {
   RIDGEVIEW_BUILDINGS,
   RIDGEVIEW_LANDMARKS,
+  RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
   RIDGEVIEW_SIGNS,
 };

@@ -9,6 +9,9 @@
  *   - Chalets (inn, gym, clinic, cafe) tucked on the slopes.
  *   - Switchback dirt trails climb north; park loops wander south.
  *   - East dirt then a short asphalt spur reaches the Flatland exit.
+ *   - South trailhead (park mat) gets a wooden TRAILS sign, paint-only
+ *     rail fence with a dirt-spine gate, and Wren Vale beside the mat —
+ *     same “you can see the park” treatment as Brick City, alpine paint.
  *
  * Door orientations match the art drawers: home/grocery face south,
  * gym faces east, store/clinic/cafe face north. Mats sit on sidewalk
@@ -21,7 +24,8 @@
  * zebra / hash letter). Do not invent a marking tile for streets.
  *
  * Tweak roads[] / buildings / places here; ridgeview.js assembles the
- * world. See "Town layouts" / "Plain gray roads" in docs/NOTES.md.
+ * world. See "Town layouts" / "Plain gray roads" / "Town park entrances"
+ * in docs/NOTES.md.
  */
 
 /** Valley winding street + plaza + trails + exit. */
@@ -187,6 +191,42 @@ export const RIDGEVIEW_TRACK_SIGNS = [
   { id: "track", tx: 45, ty: 31 },
 ];
 
+/**
+ * South trailhead entrance — mirrors Brick City's park board + rail fence.
+ *
+ * Why paint-only fences: Brick City's park rails live in sceneryLayout and
+ * never block feet. Collision stays on buildings, landmarks, and NPCs, so a
+ * decorative outline cannot trap the dirt spine or the park mat.
+ *
+ * Why the gate stays on tx 12–13: that dual dirt column is the only walk
+ * from town into the meadow loops. Fence segments stop beside it; the
+ * park place tile (12, 36) and the south poly route do not move.
+ *
+ * art.js turns these tile units into pixel rails / a wooden trailhead
+ * board. Tests read this object so a missing sign or closed gate fails.
+ */
+export const RIDGEVIEW_PARK_ENTRANCE = {
+  // Must match RIDGEVIEW_PLACES park — the gold mat that opens trail runs.
+  mat: { tx: 12, ty: 36 },
+  // Wooden alpine board north-east of the gate (not on the dirt).
+  sign: { id: "park", text: "TRAILS", tx: 14, ty: 33 },
+  // Tile-length rails. Gaps at tx 12–13 are the north entry and south exit.
+  fences: [
+    { id: "park-north-west", kind: "h", tx: 10, ty: 34, len: 2 },
+    { id: "park-north-east", kind: "h", tx: 14, ty: 34, len: 3 },
+    { id: "park-south-west", kind: "h", tx: 10, ty: 40, len: 2 },
+    { id: "park-south-east", kind: "h", tx: 14, ty: 40, len: 3 },
+    { id: "park-west", kind: "v", tx: 10, ty: 35, len: 5 },
+    { id: "park-east", kind: "v", tx: 16, ty: 35, len: 5 },
+  ],
+  gate: [
+    { tx: 12, ty: 34 },
+    { tx: 13, ty: 34 },
+    { tx: 12, ty: 40 },
+    { tx: 13, ty: 40 },
+  ],
+};
+
 export const RIDGEVIEW_LANDMARKS = [
   // Plaza church — race start/finish backdrop. Landmark only.
   { id: "church", tx: 24, ty: 18, w: 4, h: 3 },
@@ -238,6 +278,18 @@ export const RIDGEVIEW_NPCS = [
     palette: "female",
     gender: "female",
     location: "chat-nessa",
+  },
+  {
+    // Trail ranger on the gym sidewalk west of the park mat — adjacent so
+    // the gold tile stays free and the dual dirt spine (12–13) stays open.
+    id: "wren",
+    name: "Wren Vale",
+    tx: 11,
+    ty: 36,
+    facing: "right",
+    palette: "ranger",
+    gender: "female",
+    location: "chat-wren",
   },
   {
     id: "road-block-rv",

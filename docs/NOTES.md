@@ -1109,7 +1109,7 @@ After a city is in `citiesReached`, every town **depot** offers **fast travel** 
 
 ### Ridgeview town
 
-Built at `TOWN_MAP_COLS` × `TOWN_MAP_ROWS` (72×66). Same core locations every town has: inn/home, grocery, gym, run store, clinic, cafe (Wi-Fi + forecast), depot, trails/park, track, activity board. Mountain flavor and NPCs (Dylan, Cedar Pike, Nessa Quill).
+Built at `TOWN_MAP_COLS` × `TOWN_MAP_ROWS` (72×66). Same core locations every town has: inn/home, grocery, gym, run store, clinic, cafe (Wi-Fi + forecast), depot, trails/park, track, activity board. Mountain flavor and NPCs (Dylan, Cedar Pike, Nessa Quill, Wren Vale at the south trailhead). The park mat stays at `(12, 36)`; a wooden TRAILS board, paint-only rail fence, and Wren mark the entrance (see **Town park entrances**).
 
 **Premier mountain races** (progressive):
 
@@ -1193,7 +1193,7 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 | Town | Layout feel |
 |---|---|
 | Brick City | Baseline grid in `town.js` — double-tile streets, plaza, track oval east of the booth, mountain switchbacks north |
-| Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south |
+| Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale) |
 | Flatland | One big country crossroads, small NW building cluster, long farm roads, open field patches in the quadrants, practice yard on an east spur |
 | Lakeport / Mesa Verde / Summit Hollow | Still unbuilt |
 
@@ -1205,7 +1205,20 @@ CJ's call after the unique-layout redesign: **every town's streets are plain gra
 
 **Save compatibility.** Version stays `brick-city-save-v1`. `safePlayerPosition` falls back to the active world's home mat (then nearest walkable, then town square) when a saved pixel lands in a wall after a layout move.
 
-**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, and that no town stamps crosswalk/hash road paint.
+**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint, and that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat.
+
+### Town park entrances
+
+A town park has to *look* like a park from the street — not only own a gold mat. Brick City set the pattern; Ridgeview matches it in mountain paint without moving its trail size or route.
+
+| Piece | Brick City | Ridgeview |
+|---|---|---|
+| Activation mat | `PLACES` park at `(18, 22)` | `RIDGEVIEW_PLACES` park at `(12, 36)` — unchanged |
+| Name board | Cream `PARK` board in `sceneryLayout()` on the road row above the rails | Wooden alpine `TRAILS` trailhead board from `RIDGEVIEW_PARK_ENTRANCE` (cedar posts + plank + peak cap) |
+| Outline | Paint-only wood rails in `sceneryLayout()` with north/south gaps | Paint-only rustic rails from the same entrance object; gaps on the dual dirt spine (`tx` 12–13) |
+| Guide NPC | Juniper near the dirt loop (flavor) | **Wren Vale** (`chat-wren`) on the sidewalk tile west of the mat — adjacent, never on the mat or the spine |
+
+**How to define one.** Put entrance data next to the town layout (`RIDGEVIEW_PARK_ENTRANCE` in `layouts/ridgeviewLayout.js`): `mat` (must match the park place), `sign` (id/text/tile), `fences` (tile rails with `kind` + `len`), and `gate` (tiles the rails must not paint). `sceneryLayoutForWorld()` turns that into pixel boards/rails; `renderWorld` paints rails first, then the trailhead board. Do **not** put park rails in `landmarks` — landmarks block feet. Saves stay on `brick-city-save-v1` (no new fields).
 
 ## Building composition
 
@@ -1227,6 +1240,6 @@ Each overworld can look different without sharing one door grid. `src/game/townT
 
 `renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
 
-Ridgeview landmarks add mountain-town props: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, granite rock piles, trail posts, and a short wood fence.
+Ridgeview landmarks add mountain-town props: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, granite rock piles, trail posts, and a short wood fence. The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above.
 
 Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.
