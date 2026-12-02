@@ -2,7 +2,8 @@
  * layouts.test.js
  * Each built town has a unique walkable layout: doors/NPCs/warps reachable
  * from the spawn, no asphalt cut by sidewalk, no sidewalk stubs into grass,
- * and a closed track oval (not a chopped rectangle).
+ * and a closed track oval (not a chopped rectangle). Also: roads stay
+ * plain gray asphalt — no crosswalk / zebra / hash paint stamped on "r".
  */
 
 import { describe, expect, it } from "vitest";
@@ -22,6 +23,7 @@ import {
   sidewalkStubs,
 } from "@/game/maps/layoutEngine";
 import { TRACK_ROWS } from "@/game/maps/shared";
+import { paintAsphaltTile, ROAD_MARKING_COLORS } from "@/game/art";
 
 function homeOrigin(world) {
   const home = world.places.find((place) => place.id === "home");
@@ -159,5 +161,36 @@ describe("per-town layouts", () => {
     // Flatland keeps a crossroads feel: long country asphalt near mid-map.
     expect(maps.flatland.ground[30].includes("r")).toBe(true);
     expect(maps.flatland.ground.some((row, y) => y > 40 && row[32] === "r")).toBe(true);
+  });
+
+  it("stamps no crosswalk or hash markings on asphalt in any town", () => {
+    // Layouts only use the letter "r" for asphalt — there is no separate
+    // crosswalk ground code. Paint must also stay plain: no old zebra /
+    // lane-dash whites (#f7f4ea, #f4f1e4) on sidewalk joins or crossings.
+    expect(ROAD_MARKING_COLORS).toEqual([]);
+    const bannedWhites = ["#f7f4ea", "#f4f1e4"];
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    for (const map of cityMaps()) {
+      const world = map.build(state);
+      for (let ty = 0; ty < world.ground.length; ty += 1) {
+        for (let tx = 0; tx < world.ground[ty].length; tx += 1) {
+          const code = world.ground[ty][tx];
+          // Asphalt is always "r". Never invent a hash / zebra letter.
+          expect(code === "c" || code === "z", `${world.id} hash tile at ${tx},${ty}`).toBe(false);
+          if (code !== "r") continue;
+          const colors = [];
+          const ctx = {
+            fillStyle: "",
+            fillRect() {
+              colors.push(this.fillStyle);
+            },
+          };
+          paintAsphaltTile(ctx, 0, 0, tx, ty, world.ground);
+          for (const white of bannedWhites) {
+            expect(colors.includes(white), `${world.id} marking at ${tx},${ty}`).toBe(false);
+          }
+        }
+      }
+    }
   });
 });

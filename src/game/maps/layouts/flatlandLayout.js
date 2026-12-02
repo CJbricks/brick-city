@@ -10,7 +10,9 @@
  *   - Practice yard east along the farm spur.
  *
  * Same door-facing rules as Ridgeview / Brick City art drawers.
- * Sidewalks never replace asphalt. See "Town layouts" in docs/NOTES.md.
+ * Sidewalks never replace asphalt. Asphalt is always code "r" (plain
+ * gray in art.js — no crosswalk / zebra / hash letter).
+ * See "Town layouts" / "Plain gray roads" in docs/NOTES.md.
  */
 
 export const FLATLAND_LAYOUT = {

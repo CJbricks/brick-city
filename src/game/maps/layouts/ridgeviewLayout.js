@@ -17,8 +17,11 @@
  * Rule: never paint "s" on a cell that must stay "r". Sidewalks stop
  * one tile before they meet a street so curbs stay continuous.
  *
+ * Asphalt is always code "r" (plain gray in art.js — no crosswalk /
+ * zebra / hash letter). Do not invent a marking tile for streets.
+ *
  * Tweak roads[] / buildings / places here; ridgeview.js assembles the
- * world. See "Town layouts" in docs/NOTES.md.
+ * world. See "Town layouts" / "Plain gray roads" in docs/NOTES.md.
  */
 
 /** Valley winding street + plaza + trails + exit. */

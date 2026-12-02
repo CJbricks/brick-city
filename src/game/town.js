@@ -22,6 +22,8 @@
  * (see safePlayerPosition). Brick City roads are hand-authored here
  * (dense downtown grid). Ridgeview / Flatland each have their own
  * layout in maps/layouts — see docs/NOTES.md "Town layouts".
+ * Street asphalt is always the letter "r": plain gray paint in art.js,
+ * with no crosswalk / zebra / hash ground code (see "Plain gray roads").
  *
  * The town has one welcome sign. It names the city and the motto, and
  * it stands on the sidewalk beside the Home mat (where you start).
