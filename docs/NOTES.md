@@ -414,7 +414,7 @@ Walking is not stored in React on every frame. That would re-render the HUD 60 t
 
 The pictures are still code. `src/game/art.js` paints every tile and every runner. There is no sprite PNG, and nothing is copied from Nintendo or Game Freak.
 
-**Tiles are 32×32.** Grass has a few blade clusters and, sometimes, a wildflower. Roads are asphalt with a curb, a dashed center line, and a zebra crosswalk where two streets cross (the only road tiles with roads on all four sides). The plaza is cobblestone. Park trails and the mountain path are pebble dirt. Water has ripples and a lily pad. The track is red with white lane lines. Trees are round, with a dark side and a highlight. Rocks are boulders with a light face and a dark crack.
+**Tiles are 32×32.** Grass has a few blade clusters and, sometimes, a wildflower. Roads are plain gray asphalt with a curb — no dashed center line and no zebra crosswalk hashes (see **Plain gray roads** below). The plaza is cobblestone. Park trails and the mountain path are pebble dirt. Water has ripples and a lily pad. The track is red with white lane lines. Trees are round, with a dark side and a highlight. Rocks are boulders with a light face and a dark crack.
 
 **Runners are 32×40.** `drawRunnerSprite` paints one frame. `makeRunnerSheet` lines up 12 of them: down, up, and side, and each of those has four frames. The four frames are idle, stride A, idle, stride B. Frame 0 and frame 2 are the same standing pose on purpose. Holding that pose between the two steps is what makes it read as a walk instead of two pictures flickering. The overworld does `Math.floor(anim / 140) % 4` while you move, and uses frame 0 when you stop. Side-facing art looks right. Left is that art flipped (`scale.x = -1`) around the sprite's center, so we do not draw a second picture. The title screen wave and the New Game preview use the same outlined body.
 
@@ -1199,9 +1199,13 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 
 `layoutEngine.js` stamps a layout object (`roads`, `track`, `scatters`) onto a blank grass grid. Sidewalks (`s`) stop one tile before asphalt so curbs stay continuous — `roadInterruptions` fails if an `s` sits between two `r` cells. `sidewalkStubs` fails if a sidewalk tip dead-ends into grass (door mats and city-sign pads are allowed tips). Every town shares the same closed `TRACK_ROWS` oval so lane corners never chop mid-tile.
 
+### Plain gray roads
+
+CJ's call after the unique-layout redesign: **every town's streets are plain gray asphalt.** Layout data stamps only the walkable letter `r` (never a separate crosswalk / zebra / hash tile). `paintAsphaltTile` in `art.js` draws the gray slab, a little texture, and curbs — and stops there. White zebra bands and lane dashes used to fire from a neighbor heuristic; once sidewalks sat beside roads in every town, that paint covered whole intersections and long street runs. Sidewalks (`s`), the red track (`k`), and dirt trails stay as they were. Collision, warps, and door mats did not change. Saves stay on `brick-city-save-v1`.
+
 **Save compatibility.** Version stays `brick-city-save-v1`. `safePlayerPosition` falls back to the active world's home mat (then nearest walkable, then town square) when a saved pixel lands in a wall after a layout move.
 
-**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, and unique Ridgeview / Flatland place coords vs Brick City.
+**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, and that no town stamps crosswalk/hash road paint.
 
 ## Building composition
 

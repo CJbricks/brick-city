@@ -47,6 +47,12 @@
  * window) is drawn inside the building rectangle and does not block a
  * tile. See "Tile and prop detail" in docs/NOTES.md.
  *
+ * Roads are plain gray asphalt in every town. drawRoad paints the slab,
+ * a little texture, and curbs — no zebra hashes, no lane dashes. Unique
+ * layouts put sidewalks beside streets often; the old neighbor heuristic
+ * then stamped white stripes down whole blocks. Collision stays "r".
+ * See "Plain gray roads" in docs/NOTES.md.
+ *
  * Runner letters (the pictures are drawn as text so the outline is easy
  * to see in the source):
  *   o outline   C cap   P panel   B brim   H hair
@@ -847,25 +853,29 @@ function drawFlowerBed(ctx, px, py, x, y) {
   drawFlower(ctx, px + 24, py + 16, y + 4);
 }
 
-function isRoad(code) {
-  return code === "r" || code === "x";
-}
-
 /** Sidewalk counts as pavement so a curb is not drawn against a door path. */
 function isPavement(code) {
   return code === "r" || code === "x" || code === "s" || code === "d" || code === "k";
 }
 
-function drawRoad(ctx, px, py, x, y, ground) {
+/**
+ * Old zebra / lane-dash whites. Kept as an empty list so tests can prove
+ * drawRoad never paints them again. Crosswalk paint lived only in art —
+ * there was never a separate ground letter for hashes.
+ */
+export const ROAD_MARKING_COLORS = [];
+
+/**
+ * Paint one asphalt tile: plain gray slab + light texture + curbs.
+ * No white crosswalk hashes, no zebra bands, no center-line dashes.
+ * Walkability stays the ground letter "r" (unchanged).
+ */
+export function paintAsphaltTile(ctx, px, py, x, y, ground) {
   const n = hash(x, y);
   ink(ctx, px, py, TILE, TILE, "#7d858e");
   ink(ctx, px + (n % 22), py + ((n >>> 4) % 20), 3, 2, "#9aa3ac");
   ink(ctx, px + ((n >>> 8) % 24), py + ((n >>> 11) % 18), 4, 1, "#5c646c");
   const at = (dx, dy) => ground[y + dy]?.[x + dx];
-  const up = isRoad(at(0, -1));
-  const down = isRoad(at(0, 1));
-  const left = isRoad(at(-1, 0));
-  const right = isRoad(at(1, 0));
   // Curbs only where the slab meets grass / trees / water — not where a
   // sidewalk or dirt path continues the walk. That is what used to draw
   // a hard seam when a sidewalk stub cut a vertical road in half.
@@ -889,21 +899,13 @@ function drawRoad(ctx, px, py, x, y, ground) {
     ink(ctx, px + TILE - 3, py, 3, TILE, "#4a515a");
     ink(ctx, px + TILE - 1, py, 1, TILE, "#9aa3ab");
   }
-  // Crosswalk: road continues through a sidewalk on the crossing axis.
-  const walkUp = at(0, -1) === "s";
-  const walkDown = at(0, 1) === "s";
-  const walkLeft = at(-1, 0) === "s";
-  const walkRight = at(1, 0) === "s";
-  if ((up && down && (walkLeft || walkRight)) || (left && right && (walkUp || walkDown))) {
-    for (let i = 4; i < TILE; i += 8) ink(ctx, px + 2, py + i, TILE - 4, 3, "#f7f4ea");
-  } else if (up && down && left && right) {
-    // Full asphalt intersection — painted stripes.
-    for (let i = 2; i < TILE; i += 8) ink(ctx, px + 2, py + i, TILE - 4, 3, "#f7f4ea");
-  } else if (left && right && down && !up && x % 2 === 0) {
-    ink(ctx, px + 8, py + TILE - 5, 16, 3, "#f4f1e4");
-  } else if (up && down && right && !left && y % 2 === 0) {
-    ink(ctx, px + TILE - 5, py + 8, 3, 16, "#f4f1e4");
-  }
+  // Intentionally no crosswalk / zebra / lane-dash paint. Unique town
+  // layouts put sidewalks next to roads often; the old neighbor check
+  // then striped whole intersections and long street runs white.
+}
+
+function drawRoad(ctx, px, py, x, y, ground) {
+  paintAsphaltTile(ctx, px, py, x, y, ground);
 }
 
 function drawPebble(ctx, px, py, x, y) {

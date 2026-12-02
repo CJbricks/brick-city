@@ -17,6 +17,11 @@
  *     scatters: [{ tx, ty, code }],
  *   }
  *
+ * Asphalt roads use code "r" only — plain gray paint in art.js, no
+ * crosswalk / zebra / hash ground letter. Sidewalks stay "s"; dirt
+ * trails stay "d"/"x"; the red track stays "k". See "Plain gray roads"
+ * in docs/NOTES.md.
+ *
  * Building / place / NPC lists live beside the layout in each town file.
  * See "Town layouts" in docs/NOTES.md.
  */
