@@ -8,6 +8,7 @@
  * dirt-spine gate, and an NPC beside the park activation mat. The track
  * booth needs the same kind of marker without rails: a TRACK board and
  * an NPC beside the start mat, with the sidewalk approach left open.
+ * The stray rock piles, loose fence, and kiln stay off the landmark list.
  */
 
 import { describe, expect, it } from "vitest";
@@ -29,6 +30,7 @@ import {
 import { TRACK_ROWS } from "@/game/maps/shared";
 import { paintAsphaltTile, ROAD_MARKING_COLORS, sceneryLayoutForWorld, tilesTouchedBy } from "@/game/art";
 import {
+  RIDGEVIEW_LANDMARKS,
   RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
   RIDGEVIEW_TRACK_ENTRANCE,
@@ -323,5 +325,42 @@ describe("per-town layouts", () => {
     const chat = chatLines("chat-lane");
     expect(chat.speaker).toBe("Lane Holt");
     expect(chat.lines[0]).toBe("Track runs start on that gold mat beside me.");
+  });
+
+  it("drops Ridgeview's stray props without cutting the path beside them", () => {
+    // The slab, the loose fence, and the kiln sat on lawn ("g"). Lawn is
+    // not a path, so the tile stays blocked after the picture is gone.
+    // What must stay open is the sidewalk and the road next to them —
+    // that is where a save would actually be standing.
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = cityMaps().find((map) => map.id === "ridgeview").build(state);
+    const ids = (world.landmarks || []).map((mark) => mark.id);
+    expect(ids.some((id) => id.startsWith("rock-pile"))).toBe(false);
+    expect(ids).not.toContain("wood-fence-a");
+    expect(ids).not.toContain("kiln-stack");
+    expect(ids).toEqual(RIDGEVIEW_LANDMARKS.map((mark) => mark.id));
+
+    const covered = (tx, ty) => (world.landmarks || []).some((mark) => (
+      tx >= mark.tx && tx < mark.tx + mark.w && ty >= mark.ty && ty < mark.ty + mark.h
+    ));
+    const lawn = [
+      [46, 24], [47, 25], // rock-pile-a, east sidewalk slab
+      [8, 28], [9, 28], // rock-pile-b
+      [3, 32], [5, 32], // wood-fence-a
+      [58, 26], [60, 27], // kiln-stack
+    ];
+    for (const [tx, ty] of lawn) {
+      expect(covered(tx, ty), `${tx},${ty} still a landmark`).toBe(false);
+      expect(world.ground[ty][tx], `${tx},${ty} ground`).toBe("g");
+      expect(isBlocked(world, tx, ty), `${tx},${ty} lawn`).toBe(true);
+    }
+
+    const origin = homeOrigin(world);
+    // Sidewalk just east of the photographed slab, and the east road
+    // just south of where the kiln block was.
+    for (const [tx, ty] of [[49, 24], [49, 25], [46, 28], [58, 28]]) {
+      expect(isBlocked(world, tx, ty), `${tx},${ty} path`).toBe(false);
+      expect(canReach(world, origin, { tx, ty }), `${tx},${ty} reach`).toBe(true);
+    }
   });
 });

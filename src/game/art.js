@@ -53,6 +53,12 @@
  * then stamped white stripes down whole blocks. Collision stays "r".
  * See "Plain gray roads" in docs/NOTES.md.
  *
+ * dirtStyle (cobble plaza, pebble trails) is Brick City's absolute tile
+ * boxes. Ridgeview's plaza letter is "d" too, but those boxes clipped a
+ * cobble patch onto the church. Ridgeview "d" is painted as pebble
+ * instead. Flatland still goes through dirtStyle. See "Town themes and
+ * palettes" in docs/NOTES.md.
+ *
  * Ridgeview's south trailhead reuses the Brick City park idea (board +
  * rail fence + gate gap) with alpine paint: a wooden TRAILS trailhead
  * sign and rustic rails from RIDGEVIEW_PARK_ENTRANCE. Rails are paint
@@ -1125,7 +1131,15 @@ function drawTile(ctx, code, x, y, ground, waterFrame) {
       else drawRoad(ctx, px, py, x, y, ground);
       break;
     case "d":
-      drawDirt(ctx, px, py, x, y);
+      // dirtStyle's cobble / pebble boxes are Brick City tile coordinates.
+      // Ridgeview's plaza (x 22–35, y 18–24) crosses the cobble corner, so
+      // two columns beside the church painted as a stray gray cobble patch
+      // while the rest of the plaza mixed pebble and pale steps. This
+      // town's only "d" is that plaza. Paint it as the same dusty pebble
+      // as the trails. Flatland still uses dirtStyle — its dirt rect sits
+      // inside the cobble box and was left as-is.
+      if (activeTheme.id === "ridgeview") drawPebble(ctx, px, py, x, y);
+      else drawDirt(ctx, px, py, x, y);
       break;
     case "h":
       drawDeepGrass(ctx, px, py, x, y);
@@ -2122,7 +2136,9 @@ export function renderWorld(state, waterFrame = 0) {
     drawLandmarksFrom(ctx, world.landmarks || []);
     drawDepotAt(ctx, world);
     if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
-    if (isRidge) drawRidgePlazaExtras(ctx);
+    // No far-north peak scraps. Those were three stacked gray rectangles
+    // painted into the pine border, the same kind of leftover as the
+    // rock-pile slabs. The tree ring is the north edge.
     if (mountainPlace) drawGate(ctx, world.mountainOpen, scene, mountainPlace);
     // Same order as Brick City: rails first, then the trailhead board so
     // letters sit on top of any rail that brushes the entrance tile.
@@ -2303,6 +2319,8 @@ function drawLandmarksFrom(ctx, landmarks) {
     } else if (mark.id === "garden-tools") {
       drawToolRack(ctx, x, y);
     } else if (mark.id.startsWith("kiln")) {
+      // Flatland still places a kiln-stack. Ridgeview's copy was removed
+      // from its landmark list (a solid red block on grass, no door).
       box(ctx, x + 4, y + 2, w - 8, h - 4, "#8d3a32", "#c45a48", "#5e221c");
       ink(ctx, x + 12, y + h - 18, w - 24, 10, "#3a1c10");
       ink(ctx, x + 16, y + h - 14, w - 32, 4, "#e07a32");
@@ -2310,12 +2328,8 @@ function drawLandmarksFrom(ctx, landmarks) {
       drawChurch(ctx, x, y, w, h);
     } else if (mark.id === "race-arch") {
       drawRaceArch(ctx, x, y, w, h);
-    } else if (mark.id.startsWith("rock-pile")) {
-      drawRockPile(ctx, x, y, w, h);
     } else if (mark.id.startsWith("trail-post")) {
       drawTrailPost(ctx, x, y);
-    } else if (mark.id.startsWith("wood-fence")) {
-      drawHFence(ctx, x + 2, y + Math.floor(h / 2) - 2, w - 4);
     }
   }
 }
@@ -2352,34 +2366,11 @@ function drawRaceArch(ctx, x, y, w, h) {
   paintOutlinedText(ctx, "RIDGE", x + Math.max(4, w / 2 - 18), y + 4, "#1c140f", 1);
 }
 
-function drawRockPile(ctx, x, y, w, h) {
-  const theme = activeTheme;
-  const fills = theme.rockFill || ["#aeb6be", "#8d959e", "#7a848e"];
-  ink(ctx, x + 4, y + h - 18, w - 8, 14, OUTLINE);
-  ink(ctx, x + 6, y + h - 16, w - 12, 10, fills[1]);
-  ink(ctx, x + 10, y + h - 28, Math.floor(w / 2), 14, OUTLINE);
-  ink(ctx, x + 12, y + h - 26, Math.floor(w / 2) - 4, 10, fills[0]);
-  ink(ctx, x + 8, y + h - 24, 8, 3, theme.rockLit || "#e4ebf0");
-}
-
 function drawTrailPost(ctx, x, y) {
   const theme = activeTheme;
   ink(ctx, x + 14, y + 8, 4, 24, theme.chaletWood || "#3e2a18");
   box(ctx, x + 4, y + 4, 24, 12, "#f2c14e", "#fff1c2", "#8a5a20");
   paintOutlinedText(ctx, "TRAIL", x + 6, y + 6, "#1c140f", 1);
-}
-
-/** Plaza paint that is not a solid landmark: distant slate peaks hint. */
-function drawRidgePlazaExtras(ctx) {
-  // Pale slate / blue-gray mountain silhouette along the far north edge
-  // (inside the tree border). Decoration only — no collision.
-  for (let i = 0; i < 5; i += 1) {
-    const bx = (8 + i * 12) * TILE;
-    const peak = 6 + (i % 3) * 4;
-    ink(ctx, bx, peak, 40, 10, "#6a7380");
-    ink(ctx, bx + 8, peak - 6, 24, 10, "#8a949e");
-    ink(ctx, bx + 16, peak - 10, 10, 8, "#b0b8c0");
-  }
 }
 
 function drawDepotAt(ctx, world) {
