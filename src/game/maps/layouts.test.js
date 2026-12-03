@@ -5,11 +5,13 @@
  * and a closed track oval (not a chopped rectangle). Also: roads stay
  * plain gray asphalt — no crosswalk / zebra / hash paint stamped on "r".
  * Ridgeview's trailhead must stay obvious: TRAILS sign, park rails with a
- * dirt-spine gate, and an NPC beside the park activation mat.
+ * dirt-spine gate, and an NPC beside the park activation mat. The track
+ * booth needs the same kind of marker without rails: a TRACK board and
+ * an NPC beside the start mat, with the sidewalk approach left open.
  */
 
 import { describe, expect, it } from "vitest";
-import { createNewGame } from "@/lib/activities";
+import { chatLines, createNewGame } from "@/lib/activities";
 import {
   activationTiles,
   canReach,
@@ -29,6 +31,7 @@ import { paintAsphaltTile, ROAD_MARKING_COLORS, sceneryLayoutForWorld, tilesTouc
 import {
   RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
+  RIDGEVIEW_TRACK_ENTRANCE,
 } from "@/game/maps/layouts/ridgeviewLayout";
 
 function homeOrigin(world) {
@@ -270,5 +273,55 @@ describe("per-town layouts", () => {
     // Path onto the mat stays open from the dirt spine east of Wren.
     expect(isBlocked(world, mat.tx + 1, mat.ty)).toBe(false);
     expect(canReach(world, homeOrigin(world), { tx: mat.tx + 1, ty: mat.ty })).toBe(true);
+  });
+
+  it("gives Ridgeview track a TRACK sign and an NPC beside the start mat", () => {
+    // Same teaching job as the trailhead, without a fence: the oval is
+    // already the outline. The park entrance data must stay put.
+    const trackPlace = RIDGEVIEW_PLACES.find((place) => place.id === "track");
+    expect(trackPlace.tx).toBe(RIDGEVIEW_TRACK_ENTRANCE.mat.tx);
+    expect(trackPlace.ty).toBe(RIDGEVIEW_TRACK_ENTRANCE.mat.ty);
+    expect(RIDGEVIEW_PARK_ENTRANCE.sign.text).toBe("TRAILS");
+    expect(RIDGEVIEW_PARK_ENTRANCE.sign).toEqual({ id: "park", text: "TRAILS", tx: 14, ty: 33 });
+
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = cityMaps().find((map) => map.id === "ridgeview").build(state);
+    const scene = sceneryLayoutForWorld(world);
+
+    const sign = scene.signs.find((item) => item.kind === "trailhead" && item.id === "track");
+    expect(sign, "track TRACK board").toBeTruthy();
+    expect(sign.text).toBe("TRACK");
+    expect(sign.accent).toBe(RIDGEVIEW_TRACK_ENTRANCE.sign.accent);
+    // Board paint stays off the sidewalk column (the mat's tx) so it
+    // cannot cover the gold start tile or the walk down to it.
+    const signTiles = tilesTouchedBy(sign);
+    expect(signTiles.some((tile) => tile.tx === trackPlace.tx)).toBe(false);
+    expect(scene.fences.some((fence) => fence.id.startsWith("track"))).toBe(false);
+
+    const mat = world.places.find((place) => place.id === "track");
+    expect(world.ground[mat.ty][mat.tx]).toBe("s");
+    expect(isBlocked(world, mat.tx, mat.ty)).toBe(false);
+    expect(canReach(world, homeOrigin(world), mat)).toBe(true);
+    // Approach from town is the sidewalk north of the mat. The step
+    // east is the west lane. Neither may be a person.
+    expect(isBlocked(world, mat.tx, mat.ty - 1)).toBe(false);
+    expect(world.ground[mat.ty][mat.tx + 1]).toBe("k");
+    expect(isBlocked(world, mat.tx + 1, mat.ty)).toBe(false);
+
+    const starter = (world.npcs || []).find((npc) => npc.location === "chat-lane");
+    expect(starter, "track NPC").toBeTruthy();
+    expect(starter.name).toBe("Lane Holt");
+    expect(`${starter.tx},${starter.ty}`).not.toBe(`${mat.tx},${mat.ty}`);
+    expect(Math.abs(starter.tx - mat.tx) + Math.abs(starter.ty - mat.ty)).toBe(1);
+    expect(isBlocked(world, starter.tx, starter.ty)).toBe(true);
+    expect(signTiles.some((tile) => tile.tx === starter.tx && tile.ty === starter.ty)).toBe(false);
+    // Distinct from Wren, and not standing on her tile.
+    const ranger = (world.npcs || []).find((npc) => npc.location === "chat-wren");
+    expect(starter.tx).not.toBe(ranger.tx);
+    expect(starter.palette).not.toBe(ranger.palette);
+
+    const chat = chatLines("chat-lane");
+    expect(chat.speaker).toBe("Lane Holt");
+    expect(chat.lines[0]).toBe("Track runs start on that gold mat beside me.");
   });
 });

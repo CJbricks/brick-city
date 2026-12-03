@@ -26,6 +26,8 @@
  * Park / trailhead entrances (sign + paint-only fence + gate tiles) also
  * live there — see RIDGEVIEW_PARK_ENTRANCE and "Town park entrances"
  * in docs/NOTES.md. Rails are scenery, not stamped ground letters.
+ * Ridgeview's track booth sign is the same kind of scenery (a board
+ * only, no rails) — see RIDGEVIEW_TRACK_ENTRANCE.
  */
 
 import {

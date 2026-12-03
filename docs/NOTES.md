@@ -1109,7 +1109,7 @@ After a city is in `citiesReached`, every town **depot** offers **fast travel** 
 
 ### Ridgeview town
 
-Built at `TOWN_MAP_COLS` × `TOWN_MAP_ROWS` (72×66). Same core locations every town has: inn/home, grocery, gym, run store, clinic, cafe (Wi-Fi + forecast), depot, trails/park, track, activity board. Mountain flavor and NPCs (Dylan, Cedar Pike, Nessa Quill, Wren Vale at the south trailhead). The park mat stays at `(12, 36)`; a wooden TRAILS board, paint-only rail fence, and Wren mark the entrance (see **Town park entrances**).
+Built at `TOWN_MAP_COLS` × `TOWN_MAP_ROWS` (72×66). Same core locations every town has: inn/home, grocery, gym, run store, clinic, cafe (Wi-Fi + forecast), depot, trails/park, track, activity board. Mountain flavor and NPCs (Dylan, Cedar Pike, Nessa Quill, Wren Vale at the south trailhead, Lane Holt at the track booth). The park mat stays at `(12, 36)`; a wooden TRAILS board, paint-only rail fence, and Wren mark the entrance (see **Town park entrances**). The track mat stays at `(43, 34)`; a wooden TRACK board and Lane mark that booth (see **Ridgeview track entrance**). No new save fields.
 
 **Premier mountain races** (progressive):
 
@@ -1193,7 +1193,7 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 | Town | Layout feel |
 |---|---|
 | Brick City | Baseline grid in `town.js` — double-tile streets, plaza, track oval east of the booth, mountain switchbacks north |
-| Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale) |
+| Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale), track booth marked with a TRACK board and Lane Holt |
 | Flatland | One big country crossroads, small NW building cluster, long farm roads, open field patches in the quadrants, practice yard on an east spur |
 | Lakeport / Mesa Verde / Summit Hollow | Still unbuilt |
 
@@ -1205,7 +1205,7 @@ CJ's call after the unique-layout redesign: **every town's streets are plain gra
 
 **Save compatibility.** Version stays `brick-city-save-v1`. `safePlayerPosition` falls back to the active world's home mat (then nearest walkable, then town square) when a saved pixel lands in a wall after a layout move.
 
-**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint, and that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat.
+**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint, that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat, and that the track booth has a TRACK board plus an NPC beside the start mat without covering that mat or the sidewalk up to it.
 
 ### Town park entrances
 
@@ -1219,6 +1219,21 @@ A town park has to *look* like a park from the street — not only own a gold ma
 | Guide NPC | Juniper near the dirt loop (flavor) | **Wren Vale** (`chat-wren`) on the sidewalk tile west of the mat — adjacent, never on the mat or the spine |
 
 **How to define one.** Put entrance data next to the town layout (`RIDGEVIEW_PARK_ENTRANCE` in `layouts/ridgeviewLayout.js`): `mat` (must match the park place), `sign` (id/text/tile), `fences` (tile rails with `kind` + `len`), and `gate` (tiles the rails must not paint — dirt openings **and** any shop-door break like the gym). Split a long rail into two segments when a door needs a clean gate; do not leave a half-rail that looks broken. `sceneryLayoutForWorld()` turns that into pixel boards/rails; `renderWorld` paints rails first, then the trailhead board. Do **not** put park rails in `landmarks` — landmarks block feet. Keep the east rail tight to the trail so empty meadow stays outside the fence. Saves stay on `brick-city-save-v1` (no new fields).
+
+### Ridgeview track entrance
+
+The local track already started runs on a gold mat. What it lacked was a picture and a person, which is what the trailhead got. There is no fence here. The red oval is the outline, and a rail would sit on top of the prop cleanup happening in a separate change.
+
+| Piece | Where |
+|---|---|
+| Activation mat | `RIDGEVIEW_PLACES` track at `(43, 34)` — the south tip of the sidewalk spur west of the oval. Unchanged. Press A here for intervals and the local races. |
+| Name board | Wooden `TRACK` board from `RIDGEVIEW_TRACK_ENTRANCE`. Same posts, plank, and peak cap as the TRAILS board. The plank stripe is the lane red (`#c43c34`) so it does not look like a second trailhead. Anchored at `(41, 32)` so the two-tile-wide paint stays west of the sidewalk column and off the mat. Paint only — not a landmark. |
+| Fence | None. |
+| Guide NPC | **Lane Holt** (`chat-lane`), coach kit, on the grass immediately west of the mat `(42, 34)`, facing the mat. He is not on the mat and not on the sidewalk, so the walk down from the valley road and the step onto the west lane stay open. |
+
+The two older track interact tiles north of the oval (`RIDGEVIEW_TRACK_SIGNS` at `(44, 31)` and `(45, 31)`) still open the same menu. They are not the booth sign.
+
+Lane's line points at the mat the way Wren's does: "Track runs start on that gold mat beside me." Saves stay on `brick-city-save-v1`. The board and the NPC are map data. An old blob does not store them, and load rebuilds the town.
 
 ## Building composition
 
@@ -1240,6 +1255,6 @@ Each overworld can look different without sharing one door grid. `src/game/townT
 
 `renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
 
-Ridgeview landmarks add mountain-town props: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, granite rock piles, trail posts, and a short wood fence. The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above.
+Ridgeview landmarks add mountain-town props: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, granite rock piles, trail posts, and a short wood fence. The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above. The **track booth** TRACK board is the same kind of scenery paint (`RIDGEVIEW_TRACK_ENTRANCE`), with no rails — see **Ridgeview track entrance**.
 
 Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.
