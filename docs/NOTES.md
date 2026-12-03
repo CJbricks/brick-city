@@ -1245,6 +1245,20 @@ Each overworld can look different without sharing one door grid. `src/game/townT
 
 `renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
 
-Ridgeview landmarks add mountain-town props: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, granite rock piles, trail posts, and a short wood fence. The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above.
+Ridgeview landmarks that stay: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, two yellow **TRAIL** posts (switchback start, and the south meadow), and a small garden east of the clinic (beds, watering can, scarecrow). The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above. Granite along the switchbacks is the ground letter `"o"` (one boulder on grass), not a landmark.
+
+A few props were stray paint and are gone. Nothing was added to the save.
+
+| What | Where | Why it went |
+|---|---|---|
+| Rock pile (the double gray slab) | Grass at `(46, 24)`, 2×2, just west of the sidewalk at x=49 and north of the sidewalk at y=27 | The drawer was a small gray rectangle stacked on a wider gray slab, both with a dark outline. Same picture at `(8, 28)`. |
+| Short wood fence | Grass at `(3, 32)`, above the gym | Three tiles of rail with nothing to fence. The trailhead rails are the park fence. |
+| Kiln block | Grass at `(58, 26)`, above the east road | Solid red rectangle, no kiln door and no path. |
+| Gray peak scraps | Five stacks along the top pine row | Three gray rectangles each, painted into the trees. They read as leftover slabs, not mountains. |
+| Cobble patch by the church | Plaza tiles `(22–23, 18–19)` | `dirtStyle` in `art.js` still uses Brick City's cobble box. Ridgeview's plaza crossed the corner, so those tiles were gray cobble while the rest of the plaza was mixed pebble and pale steps. Ridgeview `"d"` is now the same dusty pebble as its trails. |
+
+Those landmarks were solid, and they sat on ordinary lawn (`g`). Lawn is not a path. The walkable letters are roads (`r`), sidewalks (`s`), dirt (`d` / `x`), the track (`k` / `i`), and tall grass (`h`). The tiles stay blocked the same way the rest of the lawn is, so deleting the picture does not open a hole through the grass and does not trap someone who was on the sidewalk beside the slab. An old `brick-city-save-v1` file does not store props. `safePlayerPosition` still nudges a pixel that lands in a wall.
+
+Flatland was not edited. It still has its own `kiln-stack` (a red block on grass above a road, same drawer, no kiln place). Its dirt plaza also still runs through `dirtStyle`: the whole rect sits inside Brick City's cobble box, so that plaza is cobblestone. That is uniform, not Ridgeview's stray corner, so it was left alone.
 
 Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.

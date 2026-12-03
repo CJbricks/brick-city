@@ -810,7 +810,11 @@ describe("track, treadmill, and park workouts", () => {
     expect(applyRun(also, "interval-run").state.condition.sore).toBe(true);
     const easy = fresh();
     easy.condition.fatigue = 70;
-    expect(applyRun(easy, "zone-2").state.condition.sore).toBe(false);
+    // () => 1 skips the injury coin-flip. Fatigue 70 already adds to that
+    // chance, so Math.random sometimes sets sore on an easy run and this
+    // check fails even though the strike rule did not. The strike rule is
+    // what this test is for: zone 2 is not a hard session.
+    expect(applyRun(easy, "zone-2", () => 1).state.condition.sore).toBe(false);
   });
 
   it("makes a zone 2 run raise Endurance and Peak about evenly", () => {
