@@ -198,9 +198,18 @@ export const RIDGEVIEW_TRACK_SIGNS = [
  * never block feet. Collision stays on buildings, landmarks, and NPCs, so a
  * decorative outline cannot trap the dirt spine or the park mat.
  *
- * Why the gate stays on tx 12–13: that dual dirt column is the only walk
- * from town into the meadow loops. Fence segments stop beside it; the
- * park place tile (12, 36) and the south poly route do not move.
+ * Why the rails hug the dirt (east at tx 14, not 16): an earlier pass put
+ * the east rail far out and framed empty grass. The trailhead should wrap
+ * the dirt spine + gold mat; meadow grass east of tx 14 stays outside.
+ *
+ * Why the west rail splits at the gym: the left line stays on tx 10 (east
+ * of the gym wall), but a two-tile gate at ty 37–38 clears the gym door
+ * brick (9, 38) and doormat (10, 38). Split segments end on posts so the
+ * opening reads as a gate, not a broken rail.
+ *
+ * Why the dirt gate stays on tx 12–13: that dual column is the walk from
+ * town into the meadow loops. The park place tile (12, 36) and the south
+ * poly route do not move.
  *
  * art.js turns these tile units into pixel rails / a wooden trailhead
  * board. Tests read this object so a missing sign or closed gate fails.
@@ -208,22 +217,29 @@ export const RIDGEVIEW_TRACK_SIGNS = [
 export const RIDGEVIEW_PARK_ENTRANCE = {
   // Must match RIDGEVIEW_PLACES park — the gold mat that opens trail runs.
   mat: { tx: 12, ty: 36 },
-  // Wooden alpine board north-east of the gate (not on the dirt).
+  // Wooden alpine board just east of the dirt gate (outside the rails).
   sign: { id: "park", text: "TRAILS", tx: 14, ty: 33 },
-  // Tile-length rails. Gaps at tx 12–13 are the north entry and south exit.
+  // Tile-length rails. Dirt gaps at tx 12–13; gym gate on the west line.
   fences: [
     { id: "park-north-west", kind: "h", tx: 10, ty: 34, len: 2 },
-    { id: "park-north-east", kind: "h", tx: 14, ty: 34, len: 3 },
+    { id: "park-north-east", kind: "h", tx: 14, ty: 34, len: 1 },
     { id: "park-south-west", kind: "h", tx: 10, ty: 40, len: 2 },
-    { id: "park-south-east", kind: "h", tx: 14, ty: 40, len: 3 },
-    { id: "park-west", kind: "v", tx: 10, ty: 35, len: 5 },
-    { id: "park-east", kind: "v", tx: 16, ty: 35, len: 5 },
+    { id: "park-south-east", kind: "h", tx: 14, ty: 40, len: 1 },
+    // West line continues past the gym; gap at the door is intentional.
+    { id: "park-west-north", kind: "v", tx: 10, ty: 35, len: 2 },
+    { id: "park-west-south", kind: "v", tx: 10, ty: 39, len: 2 },
+    // East rail sits on the first grass column beside the dirt (tx 14).
+    { id: "park-east", kind: "v", tx: 14, ty: 35, len: 5 },
   ],
   gate: [
+    // North / south trail openings on the dirt spine.
     { tx: 12, ty: 34 },
     { tx: 13, ty: 34 },
     { tx: 12, ty: 40 },
     { tx: 13, ty: 40 },
+    // Gym door opening on the west rail (approach + doormat).
+    { tx: 10, ty: 37 },
+    { tx: 10, ty: 38 },
   ],
 };
 

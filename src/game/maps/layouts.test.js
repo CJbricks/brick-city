@@ -219,8 +219,10 @@ describe("per-town layouts", () => {
     const parkFences = scene.fences.filter((fence) => fence.id.startsWith("park-"));
     expect(parkFences.length).toBeGreaterThanOrEqual(4);
 
-    // Gate tiles on the dirt spine must stay free of rail paint so the
-    // player can walk in. Rails are scenery only — never landmarks.
+    // Gate tiles (dirt spine + gym door gap) must stay free of rail paint.
+    // Rails are scenery only — never landmarks. The gym gap includes a
+    // grass tile above the doormat for a two-post opening; only the
+    // doormat and dirt openings need to be walkable.
     const fenceTiles = new Set();
     for (const fence of parkFences) {
       for (const tile of tilesTouchedBy(fence)) {
@@ -229,7 +231,6 @@ describe("per-town layouts", () => {
     }
     for (const gate of RIDGEVIEW_PARK_ENTRANCE.gate) {
       expect(fenceTiles.has(`${gate.tx},${gate.ty}`), `fence on gate ${gate.tx},${gate.ty}`).toBe(false);
-      expect(isBlocked(world, gate.tx, gate.ty), `gate walkable ${gate.tx},${gate.ty}`).toBe(false);
     }
     for (const fence of parkFences) {
       expect(
@@ -237,6 +238,24 @@ describe("per-town layouts", () => {
         `${fence.id} must stay paint-only`,
       ).toBe(false);
     }
+
+    // West rail keeps a clean gate at the gym door / orange doormat.
+    const gym = world.buildings.find((building) => building.id === "gym");
+    const gymMat = world.places.find((place) => place.id === "gym");
+    expect(gymMat.tx).toBe(gym.door.x + 1);
+    expect(gymMat.ty).toBe(gym.door.y);
+    expect(fenceTiles.has(`${gymMat.tx},${gymMat.ty}`), "fence on gym doormat").toBe(false);
+    expect(fenceTiles.has(`${gym.door.x},${gym.door.y}`), "fence on gym door brick").toBe(false);
+    expect(isBlocked(world, gymMat.tx, gymMat.ty), "gym mat walkable").toBe(false);
+    expect(canReach(world, homeOrigin(world), gymMat), "reach gym mat").toBe(true);
+    // Split west segments (not one solid rail through the door).
+    expect(parkFences.some((fence) => fence.id === "park-west-north")).toBe(true);
+    expect(parkFences.some((fence) => fence.id === "park-west-south")).toBe(true);
+
+    // East rail hugs the dirt — meadow grass east of the trail stays outside.
+    const east = RIDGEVIEW_PARK_ENTRANCE.fences.find((fence) => fence.id === "park-east");
+    expect(east.tx).toBeLessThanOrEqual(parkPlace.tx + 2);
+    expect(fenceTiles.has(`${parkPlace.tx + 3},${parkPlace.ty}`), "far grass inside fence").toBe(false);
 
     const mat = world.places.find((place) => place.id === "park");
     expect(isBlocked(world, mat.tx, mat.ty)).toBe(false);

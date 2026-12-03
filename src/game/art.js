@@ -2198,7 +2198,9 @@ export function sceneryLayoutForWorld(world) {
 
 /**
  * Turn tile-based park entrance data into pixel boards and rails.
- * Fence posts are inset so the dirt gate tiles (tx 12–13) stay clear.
+ * Fence posts are inset so gate tiles (dirt spine, gym door gap) stay
+ * clear of rail paint. Split west segments share one tx so the gym
+ * opening looks like a gate between two finished rails.
  */
 function parkEntranceScene(entrance) {
   if (!entrance?.sign) return { signs: [], fences: [] };
