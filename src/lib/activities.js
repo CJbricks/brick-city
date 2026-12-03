@@ -47,6 +47,11 @@
  * Street races (Tess, Kit, Otto, Mara) and Cornerstone Pace Club live
  * here too. Numbers are in streetRaces.js and runclub.js.
  *
+ * Ridgeview's entrance guides are chat only. Wren Vale (chat-wren)
+ * points at the trail mat. Lane Holt (chat-lane) points at the track
+ * mat. The words are not a save field. An old brick-city-save-v1 blob
+ * still loads, and the town rebuilds both people from the map.
+ *
  * The town-square activity board is five rows in RUNS. The easy loop
  * and the 5K time trial cost 3 energy. The speed loop costs 4, the
  * same heavy session as a threshold or an interval run. The long walk
@@ -4649,6 +4654,18 @@ export function chatLines(locationId, state = null) {
         "Trail runs start on that gold mat beside me.",
         "Stand on it and press A — easy loops head south through the meadow.",
         "Tall grass hides finds. The TRAILS board marks the gate in.",
+      ],
+    };
+  }
+  if (locationId === "chat-lane") {
+    // Track starter beside the Ridgeview booth mat. Same teaching job as
+    // Wren: point at the gold tile. The menu still opens from the mat.
+    return {
+      speaker: "Lane Holt",
+      lines: [
+        "Track runs start on that gold mat beside me.",
+        "Stand on it and press A — intervals and the local races are posted there.",
+        "The TRACK board marks this entrance. The red oval is the lane.",
       ],
     };
   }

@@ -12,6 +12,9 @@
  *   - South trailhead (park mat) gets a wooden TRAILS sign, paint-only
  *     rail fence with a dirt-spine gate, and Wren Vale beside the mat —
  *     same “you can see the park” treatment as Brick City, alpine paint.
+ *   - Track booth (gold mat at the end of the west sidewalk spur) gets
+ *     a wooden TRACK board and Lane Holt beside the mat. No rails —
+ *     the red oval is already the outline. See RIDGEVIEW_TRACK_ENTRANCE.
  *
  * Door orientations match the art drawers: home/grocery face south,
  * gym faces east, store/clinic/cafe face north. Mats sit on sidewalk
@@ -192,6 +195,33 @@ export const RIDGEVIEW_TRACK_SIGNS = [
 ];
 
 /**
+ * Track booth entrance — a wooden TRACK board and a person, no fence.
+ *
+ * Why no rails: the oval is already a red lane with a white edge. CJ
+ * asked for a sign and an NPC at the start block, the way the trailhead
+ * has a TRAILS board and Wren. A second fence would also collide with
+ * the pass that is cleaning stray props elsewhere in Ridgeview.
+ *
+ * Why the board is anchored at (41, 32): the start mat is the sidewalk
+ * tip (43, 34). Town reaches it only down the x=43 sidewalk column.
+ * "TRACK" paints about two tiles wide. Starting the posts on tx 41 keeps
+ * that paint west of the column, so the letters never cover the mat or
+ * the walk onto it. The posts hang a few pixels into the next row, still
+ * clear of Lane Holt at (42, 34) and of the west lane.
+ *
+ * Why the stripe is lane red: posts, plank, and peak cap match the
+ * TRAILS board. The stripe uses the oval's red (#c43c34, same as
+ * drawTrack) so this booth does not read as a second trailhead.
+ * art.js draws both boards with the same painter. Tests read this
+ * object so a missing sign or a blocked mat fails.
+ */
+export const RIDGEVIEW_TRACK_ENTRANCE = {
+  // Must match RIDGEVIEW_PLACES track — the gold mat that opens track runs.
+  mat: { tx: 43, ty: 34 },
+  sign: { id: "track", text: "TRACK", tx: 41, ty: 32, accent: "#c43c34" },
+};
+
+/**
  * South trailhead entrance — mirrors Brick City's park board + rail fence.
  *
  * Why paint-only fences: Brick City's park rails live in sceneryLayout and
@@ -327,6 +357,20 @@ export const RIDGEVIEW_NPCS = [
     palette: "ranger",
     gender: "female",
     location: "chat-wren",
+  },
+  {
+    // Starter on the grass immediately west of the track mat. The x=43
+    // sidewalk is the only walk from town onto that gold tile; standing
+    // on it would seal the booth. West leaves the mat and the step onto
+    // the lane (44, 34) open. Faces right so the mat is the tile beside him.
+    id: "lane",
+    name: "Lane Holt",
+    tx: 42,
+    ty: 34,
+    facing: "right",
+    palette: "coach",
+    gender: "male",
+    location: "chat-lane",
   },
   {
     id: "road-block-rv",

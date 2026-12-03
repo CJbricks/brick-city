@@ -5,7 +5,8 @@
  * Layout lives in layouts/ridgeviewLayout.js (winding valley street,
  * plaza church, hillside chalets, Gold Rush storefronts, switchbacks,
  * and the south trailhead park entrance: wooden TRAILS sign, paint-only
- * rail fence, Wren Vale beside the park mat).
+ * rail fence, Wren Vale beside the park mat). The track booth adds a
+ * wooden TRACK board and Lane Holt beside the start mat — no new fence.
  * This file only assembles that data into a walkable world.
  *
  * Look: townThemes.js gives Ridgeview alpine grass, conifers, Chamonix
@@ -28,6 +29,7 @@ import {
   RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
   RIDGEVIEW_SIGNS,
+  RIDGEVIEW_TRACK_ENTRANCE,
   RIDGEVIEW_TRACK_SIGNS,
 } from "@/game/maps/layouts/ridgeviewLayout";
 
@@ -39,6 +41,7 @@ export {
   RIDGEVIEW_PARK_ENTRANCE,
   RIDGEVIEW_PLACES,
   RIDGEVIEW_SIGNS,
+  RIDGEVIEW_TRACK_ENTRANCE,
 };
 
 export function buildRidgeviewWorld() {

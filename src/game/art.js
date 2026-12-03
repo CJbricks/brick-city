@@ -63,7 +63,9 @@
  * rail fence + gate gap) with alpine paint: a wooden TRAILS trailhead
  * sign and rustic rails from RIDGEVIEW_PARK_ENTRANCE. Rails are paint
  * only — same as Brick City's park fences — so the dirt spine stays
- * walkable. See "Town park entrances" in docs/NOTES.md.
+ * walkable. The track booth uses that same wooden board (TRACK, lane-red
+ * stripe, no rails) from RIDGEVIEW_TRACK_ENTRANCE. See "Town park
+ * entrances" and "Ridgeview track entrance" in docs/NOTES.md.
  *
  * Runner letters (the pictures are drawn as text so the outline is easy
  * to see in the source):
@@ -77,7 +79,7 @@
 
 import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, COLS, LANDMARKS, ROWS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
 import { compositionFor } from "@/game/buildingKit";
-import { RIDGEVIEW_PARK_ENTRANCE } from "@/game/maps/layouts/ridgeviewLayout";
+import { RIDGEVIEW_PARK_ENTRANCE, RIDGEVIEW_TRACK_ENTRANCE } from "@/game/maps/layouts/ridgeviewLayout";
 import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
 import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
@@ -2144,6 +2146,10 @@ export function renderWorld(state, waterFrame = 0) {
       drawAreaFences(ctx, scene);
       const parkSign = scenePart(scene, "park");
       if (parkSign) drawTrailheadSign(ctx, parkSign);
+      // Same painter as the trailhead. Kind check so a future cream
+      // "track" label is not drawn as a second wooden board.
+      const trackBoard = scene.signs.find((item) => item.kind === "trailhead" && item.id === "track");
+      if (trackBoard) drawTrailheadSign(ctx, trackBoard);
     }
   }
   // One welcome post per map.
@@ -2162,7 +2168,8 @@ export function renderWorld(state, waterFrame = 0) {
 /**
  * Generic scenery boards for non–Brick City maps. Ridgeview also gets the
  * trailhead park entrance (wooden TRAILS board + rustic rails) from
- * RIDGEVIEW_PARK_ENTRANCE so tests and paint share one list.
+ * RIDGEVIEW_PARK_ENTRANCE, and the track booth's wooden TRACK board from
+ * RIDGEVIEW_TRACK_ENTRANCE, so tests and paint share one list.
  */
 export function sceneryLayoutForWorld(world) {
   const buildings = world.buildings || [];
@@ -2180,6 +2187,7 @@ export function sceneryLayoutForWorld(world) {
   const depot = (world.places || []).find((p) => p.id === "depot");
   const initials = (world.info?.name || "??").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "??";
   const parkScene = world.id === "ridgeview" ? parkEntranceScene(RIDGEVIEW_PARK_ENTRANCE) : { signs: [], fences: [] };
+  const trackBoard = world.id === "ridgeview" ? trailheadSign(RIDGEVIEW_TRACK_ENTRANCE.sign) : null;
   return {
     signs: [
       boardRect("home", "INN", home.x + 70, home.y + 2),
@@ -2198,6 +2206,7 @@ export function sceneryLayoutForWorld(world) {
         h: 5,
       },
       ...parkScene.signs,
+      ...(trackBoard ? [trackBoard] : []),
       ...(world.signs || []).map((sign) => ({
         id: sign.id,
         kind: "city",
@@ -2213,29 +2222,40 @@ export function sceneryLayoutForWorld(world) {
 }
 
 /**
+ * Wooden name board shared by the trailhead and the track booth.
+ * Wide enough for the mini font at 2× plus a wood frame. An accent
+ * tints the plank stripe (lane red on TRACK). Leave it off for TRAILS
+ * so that board keeps the alpine teal.
+ */
+function trailheadSign(sign) {
+  if (!sign?.text) return null;
+  const scale = 2;
+  const text = sign.text;
+  const w = text.length * 4 * scale + 16;
+  const h = 5 * scale + 20;
+  const board = {
+    id: sign.id,
+    kind: "trailhead",
+    text,
+    x: sign.tx * TILE + 2,
+    y: sign.ty * TILE + 2,
+    w,
+    h,
+  };
+  if (sign.accent) board.accent = sign.accent;
+  return board;
+}
+
+/**
  * Turn tile-based park entrance data into pixel boards and rails.
  * Fence posts are inset so gate tiles (dirt spine, gym door gap) stay
  * clear of rail paint. Split west segments share one tx so the gym
  * opening looks like a gate between two finished rails.
  */
 function parkEntranceScene(entrance) {
-  if (!entrance?.sign) return { signs: [], fences: [] };
-  const scale = 2;
-  const text = entrance.sign.text;
-  // Wide enough for the mini font at 2× plus a wood frame.
-  const w = text.length * 4 * scale + 16;
-  const h = 5 * scale + 20;
-  const signs = [
-    {
-      id: entrance.sign.id,
-      kind: "trailhead",
-      text,
-      x: entrance.sign.tx * TILE + 2,
-      y: entrance.sign.ty * TILE + 2,
-      w,
-      h,
-    },
-  ];
+  const board = trailheadSign(entrance?.sign);
+  if (!board) return { signs: [], fences: [] };
+  const signs = [board];
   const fences = (entrance.fences || []).map((fence) => {
     if (fence.kind === "h") {
       return hFence(
@@ -2273,7 +2293,9 @@ function drawTrailheadSign(ctx, sign) {
   box(ctx, x + w - 9, y + 10, 5, 26, wood, woodLit, "#1a1008");
   // Weathered cedar plank (Auburn / Chamonix trailhead mood).
   box(ctx, x, y + 2, w, h, "#c4a06a", "#e8d0a4", "#8a6840");
-  ink(ctx, x + 2, y + 4, w - 4, 3, theme.accentTeal || "#2f6f6a");
+  // TRAILS keeps teal. TRACK passes the lane red so the booth stripe
+  // matches the oval instead of looking like a second trailhead.
+  ink(ctx, x + 2, y + 4, w - 4, 3, sign.accent || theme.accentTeal || "#2f6f6a");
   // Tiny peak mark above the board — original chevron, not a brand mark.
   ink(ctx, x + w / 2 - 4, y - 4, 8, 4, theme.accentTeal || "#2f6f6a");
   ink(ctx, x + w / 2 - 2, y - 6, 4, 4, theme.accentWhite || "#f7f7f7");
