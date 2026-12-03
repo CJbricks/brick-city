@@ -203,9 +203,10 @@ export const RIDGEVIEW_TRACK_SIGNS = [
  * the dirt spine + gold mat; meadow grass east of tx 14 stays outside.
  *
  * Why the west rail splits at the gym: the left line stays on tx 10 (east
- * of the gym wall), but a two-tile gate at ty 37–38 clears the gym door
- * brick (9, 38) and doormat (10, 38). Split segments end on posts so the
- * opening reads as a gate, not a broken rail.
+ * of the gym wall), but a three-tile gate at ty 36–38 clears the approach
+ * grass, the gym door brick (9, 38), and the orange doormat (10, 38).
+ * Split segments end on posts so the opening reads as a gate, not a
+ * broken rail.
  *
  * Why the dirt gate stays on tx 12–13: that dual column is the walk from
  * town into the meadow loops. The park place tile (12, 36) and the south
@@ -225,8 +226,8 @@ export const RIDGEVIEW_PARK_ENTRANCE = {
     { id: "park-north-east", kind: "h", tx: 14, ty: 34, len: 1 },
     { id: "park-south-west", kind: "h", tx: 10, ty: 40, len: 2 },
     { id: "park-south-east", kind: "h", tx: 14, ty: 40, len: 1 },
-    // West line continues past the gym; gap at the door is intentional.
-    { id: "park-west-north", kind: "v", tx: 10, ty: 35, len: 2 },
+    // West line continues past the gym; wide gate at the door is intentional.
+    { id: "park-west-north", kind: "v", tx: 10, ty: 35, len: 1 },
     { id: "park-west-south", kind: "v", tx: 10, ty: 39, len: 2 },
     // East rail sits on the first grass column beside the dirt (tx 14).
     { id: "park-east", kind: "v", tx: 14, ty: 35, len: 5 },
@@ -237,7 +238,8 @@ export const RIDGEVIEW_PARK_ENTRANCE = {
     { tx: 13, ty: 34 },
     { tx: 12, ty: 40 },
     { tx: 13, ty: 40 },
-    // Gym door opening on the west rail (approach + doormat).
+    // Gym door opening on the west rail (approach grass + doormat).
+    { tx: 10, ty: 36 },
     { tx: 10, ty: 37 },
     { tx: 10, ty: 38 },
   ],
