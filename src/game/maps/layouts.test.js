@@ -4,6 +4,8 @@
  * from the spawn, no asphalt cut by sidewalk, no sidewalk stubs into grass,
  * and a closed track oval (not a chopped rectangle). Also: roads stay
  * plain gray asphalt — no crosswalk / zebra / hash paint stamped on "r".
+ * Ridgeview's trailhead must stay obvious: TRAILS sign, park rails with a
+ * dirt-spine gate, and an NPC beside the park activation mat.
  */
 
 import { describe, expect, it } from "vitest";
@@ -23,7 +25,11 @@ import {
   sidewalkStubs,
 } from "@/game/maps/layoutEngine";
 import { TRACK_ROWS } from "@/game/maps/shared";
-import { paintAsphaltTile, ROAD_MARKING_COLORS } from "@/game/art";
+import { paintAsphaltTile, ROAD_MARKING_COLORS, sceneryLayoutForWorld, tilesTouchedBy } from "@/game/art";
+import {
+  RIDGEVIEW_PARK_ENTRANCE,
+  RIDGEVIEW_PLACES,
+} from "@/game/maps/layouts/ridgeviewLayout";
 
 function homeOrigin(world) {
   const home = world.places.find((place) => place.id === "home");
@@ -192,5 +198,77 @@ describe("per-town layouts", () => {
         }
       }
     }
+  });
+
+  it("gives Ridgeview park a trailhead sign, fence gate, and NPC by the mat", () => {
+    // Same idea as Brick City's PARK board + rails: the entrance has to
+    // read as a park, without moving the trail polys or the park place.
+    const parkPlace = RIDGEVIEW_PLACES.find((place) => place.id === "park");
+    expect(parkPlace.tx).toBe(RIDGEVIEW_PARK_ENTRANCE.mat.tx);
+    expect(parkPlace.ty).toBe(RIDGEVIEW_PARK_ENTRANCE.mat.ty);
+
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = cityMaps().find((map) => map.id === "ridgeview").build(state);
+    const scene = sceneryLayoutForWorld(world);
+
+    const sign = scene.signs.find((item) => item.id === "park");
+    expect(sign, "trailhead TRAILS board").toBeTruthy();
+    expect(sign.kind).toBe("trailhead");
+    expect(sign.text).toBe("TRAILS");
+
+    const parkFences = scene.fences.filter((fence) => fence.id.startsWith("park-"));
+    expect(parkFences.length).toBeGreaterThanOrEqual(4);
+
+    // Gate tiles (dirt spine + gym door gap) must stay free of rail paint.
+    // Rails are scenery only — never landmarks. The gym gap includes a
+    // grass tile above the doormat for a two-post opening; only the
+    // doormat and dirt openings need to be walkable.
+    const fenceTiles = new Set();
+    for (const fence of parkFences) {
+      for (const tile of tilesTouchedBy(fence)) {
+        fenceTiles.add(`${tile.tx},${tile.ty}`);
+      }
+    }
+    for (const gate of RIDGEVIEW_PARK_ENTRANCE.gate) {
+      expect(fenceTiles.has(`${gate.tx},${gate.ty}`), `fence on gate ${gate.tx},${gate.ty}`).toBe(false);
+    }
+    for (const fence of parkFences) {
+      expect(
+        (world.landmarks || []).some((mark) => mark.id === fence.id),
+        `${fence.id} must stay paint-only`,
+      ).toBe(false);
+    }
+
+    // West rail keeps a clean gate at the gym door / orange doormat.
+    const gym = world.buildings.find((building) => building.id === "gym");
+    const gymMat = world.places.find((place) => place.id === "gym");
+    expect(gymMat.tx).toBe(gym.door.x + 1);
+    expect(gymMat.ty).toBe(gym.door.y);
+    expect(fenceTiles.has(`${gymMat.tx},${gymMat.ty}`), "fence on gym doormat").toBe(false);
+    expect(fenceTiles.has(`${gym.door.x},${gym.door.y}`), "fence on gym door brick").toBe(false);
+    expect(isBlocked(world, gymMat.tx, gymMat.ty), "gym mat walkable").toBe(false);
+    expect(canReach(world, homeOrigin(world), gymMat), "reach gym mat").toBe(true);
+    // Split west segments (not one solid rail through the door).
+    expect(parkFences.some((fence) => fence.id === "park-west-north")).toBe(true);
+    expect(parkFences.some((fence) => fence.id === "park-west-south")).toBe(true);
+
+    // East rail hugs the dirt — meadow grass east of the trail stays outside.
+    const east = RIDGEVIEW_PARK_ENTRANCE.fences.find((fence) => fence.id === "park-east");
+    expect(east.tx).toBeLessThanOrEqual(parkPlace.tx + 2);
+    expect(fenceTiles.has(`${parkPlace.tx + 3},${parkPlace.ty}`), "far grass inside fence").toBe(false);
+
+    const mat = world.places.find((place) => place.id === "park");
+    expect(isBlocked(world, mat.tx, mat.ty)).toBe(false);
+    expect(canReach(world, homeOrigin(world), mat)).toBe(true);
+
+    // Wren stands on an orthogonal neighbor of the mat, never on it.
+    const ranger = (world.npcs || []).find((npc) => npc.location === "chat-wren");
+    expect(ranger, "trailhead NPC").toBeTruthy();
+    expect(`${ranger.tx},${ranger.ty}`).not.toBe(`${mat.tx},${mat.ty}`);
+    expect(Math.abs(ranger.tx - mat.tx) + Math.abs(ranger.ty - mat.ty)).toBe(1);
+    expect(isBlocked(world, ranger.tx, ranger.ty)).toBe(true);
+    // Path onto the mat stays open from the dirt spine east of Wren.
+    expect(isBlocked(world, mat.tx + 1, mat.ty)).toBe(false);
+    expect(canReach(world, homeOrigin(world), { tx: mat.tx + 1, ty: mat.ty })).toBe(true);
   });
 });

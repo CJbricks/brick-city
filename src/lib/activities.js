@@ -4640,6 +4640,18 @@ export function chatLines(locationId, state = null) {
       lines: ["Cafe Wi-Fi still works up here. Forecast is on the radio board."],
     };
   }
+  if (locationId === "chat-wren") {
+    // Trailhead ranger beside the park mat — points at the gold tile, not
+    // a locked gate. Keep lines short so the first A press teaches the run.
+    return {
+      speaker: "Wren Vale",
+      lines: [
+        "Trail runs start on that gold mat beside me.",
+        "Stand on it and press A — easy loops head south through the meadow.",
+        "Tall grass hides finds. The TRAILS board marks the gate in.",
+      ],
+    };
+  }
   if (locationId === "road-exit-ridgeview" || locationId === "road-brick-exit") {
     if (!ridgeviewRoadOpen(state)) {
       return { speaker: "Road sign", lines: [roadExitBlockedMessage("brick-city")] };
