@@ -245,22 +245,41 @@ export const RIDGEVIEW_PARK_ENTRANCE = {
   ],
 };
 
+/**
+ * Solid props. They sit on lawn ("g"). Lawn is already not a path —
+ * only roads, sidewalks, dirt, the track, and tall grass ("h") are —
+ * so taking a prop off the lawn does not open a shortcut and cannot
+ * leave a runner in a pocket. safePlayerPosition still nudges a saved
+ * pixel that lands in a wall.
+ *
+ * Kept on purpose: the plaza church and RIDGE arch, the two TRAIL posts
+ * (north trailhead and south meadow), and the garden plot east of the
+ * clinic (beds, can, scarecrow — one scene, not a loose piece).
+ *
+ * Removed as stray paint, not as a redesign of the town:
+ *   - rock-pile-a (46,24) and rock-pile-b (8,28). The drawer was two
+ *     gray rectangles with a dark outline, stacked on open grass. That
+ *     is the double slab by the east sidewalk.
+ *   - wood-fence-a (3,32). A three-tile rail in the grass above the gym,
+ *     not connected to the trailhead fence.
+ *   - kiln-stack (58,26). A solid red block in the grass above the east
+ *     road, with no kiln door and no path. Flatland still has its own
+ *     kiln-stack; that one was left alone.
+ */
 export const RIDGEVIEW_LANDMARKS = [
   // Plaza church — race start/finish backdrop. Landmark only.
   { id: "church", tx: 24, ty: 18, w: 4, h: 3 },
   { id: "race-arch", tx: 24, ty: 21, w: 4, h: 1 },
-  { id: "rock-pile-a", tx: 46, ty: 24, w: 2, h: 2 },
-  { id: "rock-pile-b", tx: 8, ty: 28, w: 2, h: 1 },
+  // Yellow TRAIL board at the switchback start, one tile off the dirt.
   { id: "trail-post-a", tx: 29, ty: 13, w: 1, h: 1 },
+  // Same board at the south meadow corner, above the pond loops.
   { id: "trail-post-b", tx: 22, ty: 44, w: 1, h: 1 },
-  { id: "wood-fence-a", tx: 3, ty: 32, w: 3, h: 1 },
-  // Trail-side garden east of clinic
+  // Garden plot east of the clinic. Grass around it is the walk.
   { id: "garden-bed-a", tx: 60, ty: 13, w: 2, h: 1 },
   { id: "garden-bed-b", tx: 63, ty: 13, w: 1, h: 1 },
   { id: "garden-bed-c", tx: 60, ty: 14, w: 2, h: 1 },
   { id: "garden-can", tx: 63, ty: 14, w: 1, h: 1 },
   { id: "garden-scarecrow", tx: 64, ty: 13, w: 1, h: 1 },
-  { id: "kiln-stack", tx: 58, ty: 26, w: 3, h: 2 },
 ];
 
 export const RIDGEVIEW_NPCS = [
