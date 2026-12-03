@@ -1,6 +1,8 @@
 /**
  * travel.test.js
  * Road unlocks, depot destinations, and first-arrival greetings.
+ * A city already in citiesReached opens its road without race flags.
+ * That is what the PASSPORT nick name writes.
  */
 
 import { describe, expect, it } from "vitest";
@@ -40,6 +42,20 @@ describe("city travel", () => {
     expect(flatlandRoadOpen(state)).toBe(false);
     state.progress.ridge200mFinished = true;
     expect(flatlandRoadOpen(state)).toBe(true);
+  });
+
+  it("opens a road when that city is already reached, without race flags", () => {
+    const state = fresh();
+    expect(ridgeviewRoadOpen(state)).toBe(false);
+    expect(flatlandRoadOpen(state)).toBe(false);
+    // Naming the last town counts as every town before it. The race
+    // flags stay false; the list is the only reason the roads open.
+    state.citiesReached = ["summit-hollow"];
+    expect(ridgeviewRoadOpen(state)).toBe(true);
+    expect(flatlandRoadOpen(state)).toBe(true);
+    expect(state.progress.halfFinished).toBe(false);
+    expect(state.progress.marathonFinished).toBe(false);
+    expect(state.progress.ridge200mFinished).toBe(false);
   });
 
   it("walks the road to Ridgeview and greets with Dylan Broman on first arrival", () => {

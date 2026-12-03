@@ -2,17 +2,32 @@
  * cheats.test.js
  * Nick Names codes: each known code, unknown input, and case/whitespace
  * handling. These call the same applyCheatCode the pause menu uses.
+ * PASSPORT stamps citiesReached (the existing save list) and must not
+ * invent a new field or mark the race gates finished.
  */
 
 import { describe, expect, it } from "vitest";
-import { createNewGame } from "@/lib/activities";
+import { createNewGame, menuFor } from "@/lib/activities";
+import {
+  citiesReached,
+  CITY_UNLOCK_ORDER,
+  isUnlocked,
+  SHOES,
+} from "@/lib/catalog";
 import {
   applyCheatCode,
   GIMME05_LEVELS,
   normalizeCheatCode,
   UNKNOWN_CHEAT_MESSAGE,
 } from "@/lib/cheats";
+import { deserialize, serialize } from "@/lib/save";
 import { SICKNESS_DURATION_DAYS, isSick } from "@/lib/sickness";
+import { applyEnterRoad, applyFastTravel } from "@/lib/travelActions";
+import {
+  flatlandRoadOpen,
+  ridgeviewRoadOpen,
+  ROAD_BRICK_RIDGEVIEW,
+} from "@/lib/travel";
 import { levelFromXp, xpToReachLevel } from "@/lib/xp";
 
 function fresh() {
@@ -124,5 +139,97 @@ describe("applyCheatCode", () => {
     expect(result.state.condition.peak).toBe(40);
     expect(result.state.coins).toBe(100);
     expect(result.message).toMatch(/clears|gone|shaman/i);
+  });
+
+  it("matches PASSPORT with the same trim and case rules as the other codes", () => {
+    const state = fresh();
+    const result = applyCheatCode(state, "  passPort\n");
+    expect(result.known).toBe(true);
+    expect(citiesReached(result.state)).toEqual(CITY_UNLOCK_ORDER);
+    expect(result.message).toMatch(/passport is stamped/i);
+    expect(state.citiesReached).toEqual(["brick-city"]);
+  });
+
+  it("PASSPORT opens every city for travel and the shelf without finishing races", () => {
+    const state = fresh();
+    const result = applyCheatCode(state, "PASSPORT");
+    expect(result.known).toBe(true);
+    expect(result.state.version).toBe(1);
+    expect(result.state.citiesReached).toEqual(CITY_UNLOCK_ORDER);
+    expect(result.state.progress.halfFinished).toBe(false);
+    expect(result.state.progress.marathonFinished).toBe(false);
+    expect(result.state.progress.ridge50kFinished).toBe(false);
+    expect(result.state.progress.ridge100kFinished).toBe(false);
+    expect(result.state.progress.ridge100mFinished).toBe(false);
+    expect(result.state.progress.ridge200mFinished).toBe(false);
+
+    expect(ridgeviewRoadOpen(result.state)).toBe(true);
+    expect(flatlandRoadOpen(result.state)).toBe(true);
+    expect(isUnlocked(SHOES["nike-acg-summit"], result.state)).toBe(true);
+
+    const menu = menuFor("depot", result.state);
+    const road = menu.items.find((row) => row.action?.type === "enter-road");
+    expect(road.disabled).toBe(false);
+    expect(road.label).toMatch(/Ridgeview/);
+    const buses = menu.items
+      .filter((row) => row.action?.type === "fast-travel")
+      .map((row) => row.action.id);
+    expect(buses).toEqual(["ridgeview", "flatland"]);
+
+    const walked = applyEnterRoad(result.state, ROAD_BRICK_RIDGEVIEW);
+    expect(walked.ok).toBe(true);
+    expect(walked.state.mapId).toBe(ROAD_BRICK_RIDGEVIEW);
+
+    const bus = applyFastTravel(result.state, "flatland");
+    expect(bus.ok).toBe(true);
+    expect(bus.state.city).toBe("flatland");
+    expect(bus.state.mapId).toBe("flatland");
+    expect(applyFastTravel(result.state, "summit-hollow").ok).toBe(false);
+    expect(applyFastTravel(result.state, "lakeport").ok).toBe(false);
+
+    expect(result.message).toMatch(/Ridgeview/);
+    expect(result.message).toMatch(/Flatland/);
+    expect(result.message).toMatch(/Lakeport/);
+    expect(result.message).toMatch(/Mesa Verde Flats/);
+    expect(result.message).toMatch(/Summit Hollow/);
+    expect(result.message).toMatch(/not on the map yet/);
+    expect(result.message).toMatch(/NEW/);
+  });
+
+  it("PASSPORT persists on the existing citiesReached field through a save round trip", () => {
+    const result = applyCheatCode(fresh(), "PASSPORT");
+    const loaded = deserialize(serialize(result.state));
+    expect(loaded.version).toBe(1);
+    expect(loaded.citiesReached).toEqual(CITY_UNLOCK_ORDER);
+    expect(ridgeviewRoadOpen(loaded)).toBe(true);
+    expect(flatlandRoadOpen(loaded)).toBe(true);
+    expect(loaded.progress.halfFinished).toBe(false);
+    expect(loaded.progress.ridge200mFinished).toBe(false);
+    expect(isUnlocked(SHOES["nike-acg-summit"], loaded)).toBe(true);
+  });
+
+  it("leaves an old save locked when citiesReached is missing", () => {
+    const legacy = fresh();
+    delete legacy.citiesReached;
+    const loaded = deserialize(serialize(legacy));
+    expect(loaded.version).toBe(1);
+    expect(loaded.citiesReached).toEqual(["brick-city"]);
+    expect(ridgeviewRoadOpen(loaded)).toBe(false);
+    expect(flatlandRoadOpen(loaded)).toBe(false);
+    expect(isUnlocked(SHOES["nike-acg-summit"], loaded)).toBe(false);
+
+    const stamped = applyCheatCode(legacy, "PASSPORT");
+    expect(legacy.citiesReached).toBeUndefined();
+    expect(citiesReached(stamped.state)).toEqual(CITY_UNLOCK_ORDER);
+  });
+
+  it("says every city is already open when the list already names the last town", () => {
+    const state = fresh();
+    state.citiesReached = ["summit-hollow"];
+    const result = applyCheatCode(state, "PASSPORT");
+    expect(result.known).toBe(true);
+    expect(result.message).toMatch(/already open/i);
+    expect(result.state.citiesReached).toEqual(CITY_UNLOCK_ORDER);
+    expect(result.state.progress.marathonFinished).toBe(false);
   });
 });

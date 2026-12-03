@@ -536,13 +536,14 @@ Developer-only testing codes. CJ uses them to skip grind while building the game
 6. While the text box is open, the play-screen keyboard handler does not move the runner or open the map / inventory. A real `<input>` is used so phones bring up the on-screen keyboard.
 7. Global hotkeys (mute **M**, map **P**, inventory **I**, WASD, Z/X) call `shouldIgnoreGameHotkey` in `src/lib/keyboard.js` so they do not steal letters from the field. Mute used to eat **M** in the capture phase before the input saw it — that guard is why every A–Z and digit is typeable now.
 
-The rules live in one module: `src/lib/cheats.js`. The UI lives in one component: `src/components/game/CheatInput.js`. PlayScreen only adds a menu row, a `cheat` panel type, and a small keyboard guard. **No new `brick-city-save-v1` fields.** Old saves keep working. The version stays 1.
+The rules live in one module: `src/lib/cheats.js`. The UI lives in one component: `src/components/game/CheatInput.js`. PlayScreen only adds a menu row, a `cheat` panel type, and a small keyboard guard. **No new `brick-city-save-v1` fields.** Old saves keep working. The version stays 1. `PASSPORT` writes the existing `citiesReached` list. An old blob with no list still resumes as Brick City only, with the roads locked.
 
 | Code | Effect |
 |---|---|
 | `GIMME05` | +5 overall **levels** (not +5 XP). Grants the XP needed to reach `currentLevel + 5` via `xpToReachLevel`, so unlocks and gated content see a real level jump. Dialogue: `You gained 5 levels!` plus `You reached level N.` and any unlock notices `finish()` would post. No max-level cap in the game today. |
 | `SICKONE` | Makes the runner sick right now: same `condition.sickness` shape and `calendar.lastIllnessDay` that `rollSicknessOnWake` writes. No Peak cut on apply (Peak only drops on recovery, same as a natural illness). |
 | `SHAMAN` | Clears sickness and the chart injury immediately, and clears the sore flag the clinic clears with an injury. **No** Peak penalty and **no** coin cost. |
+| `PASSPORT` | Stamps every town onto `citiesReached` (Brick City through Summit Hollow). The shelf stocks every city's models. The depot bus and the walking roads open for every town that has a map (Ridgeview and Flatland). Lakeport, Mesa Verde Flats, and Summit Hollow are stamped for the shelf, but they are not maps, so the bus does not offer them. Does **not** set `halfFinished`, `marathonFinished`, or the Ridgeview premier flags. Dialogue: `Your passport is stamped for every city.` A second entry says `Every city is already open.` |
 
 ### How to add a code
 
@@ -565,6 +566,8 @@ Delete these, then run `npm test`, `npm run lint`, and `npm run build`:
 6. Keep `src/lib/keyboard.js` (and its test): mute and the name grid still need that hotkey guard after Nick Names is gone
 
 That is the whole feature. Nothing else in the save format or the clinic / sickness modules depends on it.
+
+`PASSPORT` does not add a save field. It writes `citiesReached`, which Resume already loads. `ridgeviewRoadOpen` and `flatlandRoadOpen` in `src/lib/travel.js` treat a city already on that list as open. Leave those checks when you delete Nick Names. A runner who walked there for real is on the list too, and the checks do not mark races finished.
 
 ## Adding a quote, a run, or a building
 
@@ -1106,6 +1109,8 @@ The **first** trip is a walkable **road map** (`road-brick-ridgeview`) with opti
 3. **Dylan Broman** greets you (city guide)
 
 After a city is in `citiesReached`, every town **depot** offers **fast travel** between discovered cities for `FAST_TRAVEL_ENERGY` (2) energy, `FAST_TRAVEL_FATIGUE` (4), and a small food hit. You can still walk the road.
+
+A city already listed in `citiesReached` opens its road even when the race flags are still false. Walking here for real writes that list after the races, so a normal save does not skip them. The `PASSPORT` nick name writes the full list on purpose and leaves `halfFinished` and the Ridgeview premier flags false. Lakeport, Mesa Verde Flats, and Summit Hollow get the same shelf stamp. They are not maps, so the bus does not offer them. See **Cheat codes (Nick Names)**.
 
 ### Ridgeview town
 

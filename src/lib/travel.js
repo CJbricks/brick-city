@@ -4,10 +4,12 @@
  *
  * Brick City stays home until you finish both the Half and the Marathon.
  * Then the road to Ridgeview opens. Finishing all four Ridgeview premier
- * mountain races opens the road to Flatland. The first trip is always a
- * walkable road map with optional street-race challengers. After you have
- * arrived once (citiesReached), every town depot can fast-travel you for
- * a small energy cost.
+ * mountain races opens the road to Flatland. A city already listed in
+ * citiesReached opens its road too: that is a real arrival, or the
+ * PASSPORT nick name. Those race flags stay untouched. The first trip is
+ * always a walkable road map with optional street-race challengers. After
+ * you have arrived once (citiesReached), every town depot can fast-travel
+ * you for a small energy cost.
  *
  * Why a separate file: unlock rules and costs are named constants so CJ
  * can retune travel without reading activities.js or the map grids.
@@ -38,16 +40,23 @@ export const BUILT_TRAVEL_CITIES = ["brick-city", "ridgeview", "flatland"];
 /**
  * Road unlock: Half + Marathon both finished. Missing either keeps the
  * Brick City road exit blocked with a sign / NPC line.
+ * A city already in citiesReached is open too. Walking here writes that
+ * list after the races. PASSPORT writes the same list so the road opens
+ * without marking the Half or the Marathon finished.
  */
 export function ridgeviewRoadOpen(state) {
+  if (citiesReached(state).includes("ridgeview")) return true;
   return Boolean(state?.progress?.halfFinished) && Boolean(state?.progress?.marathonFinished);
 }
 
 /**
  * Flatland road: all four Ridgeview premier finishes.
  * Flags live on progress; missing on an old save means false.
+ * Same reached-list shortcut as the Ridgeview road. The four premier
+ * flags are not set when the list is the only reason the road is open.
  */
 export function flatlandRoadOpen(state) {
+  if (citiesReached(state).includes("flatland")) return true;
   const p = state?.progress || {};
   return Boolean(p.ridge50kFinished)
     && Boolean(p.ridge100kFinished)
