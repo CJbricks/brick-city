@@ -42,6 +42,7 @@ import {
   lookupInteract,
   noteArrival,
   tileOf,
+  mapFrameCount,
   worldPixelSize,
 } from "@/game/town";
 import { currentMapId } from "@/lib/travel";
@@ -329,6 +330,8 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         npcFeet.length = 0;
         for (const npc of worldRef.current.npcs) {
           const sprite = new PIXI.Sprite({ roundPixels: true });
+          // Skip sprites that are off the phone screen. Lakeport has more people.
+          sprite.cullable = true;
           placeActor(sprite, npc.tx, npc.ty, npc.facing, npc.palette, npc.gender);
           actors.addChild(sprite);
           npcSprites.push(sprite);
@@ -344,16 +347,19 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         if (key !== mapKey) {
           mapKey = key;
           for (const texture of mapFrames) texture.destroy(true);
-          mapFrames = [0, 1].map((water) => {
+          syncActors();
+          const frames = mapFrameCount(worldRef.current);
+          // One texture on a big town. The shimmer still moves the water.
+          mapFrames = Array.from({ length: frames }, (_, water) => {
             const canvas = renderWorld(game, water);
             const texture = PIXI.Texture.from(canvas);
             texture.source.scaleMode = "nearest";
             return texture;
           });
-          syncActors();
           lights = glowAnchors(worldRef.current?.buildings);
         }
-        if (mapFrames[frame]) mapSprite.texture = mapFrames[frame];
+        const frameIndex = mapFrames[frame] ? frame : 0;
+        if (mapFrames[frameIndex]) mapSprite.texture = mapFrames[frameIndex];
       }
 
       app.ticker.add((ticker) => {
@@ -506,7 +512,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         const scale = chooseScale(cssW, cssH);
         const viewW = cssW / scale;
         const viewH = cssH / scale;
-        const size = worldPixelSize();
+        const size = worldPixelSize(worldRef.current);
         const maxX = Math.max(0, size.width - viewW);
         const maxY = Math.max(0, size.height - viewH);
         const camX = Math.round(Math.min(maxX, Math.max(0, pos.current.x - viewW / 2)));

@@ -17,7 +17,7 @@ import { useEffect, useRef } from "react";
 import { Box, Button, Stack, Text } from "@chakra-ui/react";
 import { renderWorld } from "@/game/art";
 import { Icon } from "@/components/game/Hud";
-import { COLS, ROWS, placeIsLocked, placesFor, spawnFor } from "@/game/town";
+import { buildActiveWorld, placeIsLocked, placesFor, spawnFor, worldGridSize } from "@/game/town";
 import { ATTRIBUTES, CITY_INFO, TRACKS, cityById } from "@/lib/constants";
 import { hasWatch } from "@/lib/watches";
 import { RACES, describeLoadout, readiness } from "@/lib/race";
@@ -152,6 +152,7 @@ export function MapView({ game, index, onHover, onTravel, onSave, saveNote, gps 
   const canvasRef = useRef(null);
   const places = placesFor(game);
   const city = cityById(game.city);
+  const grid = worldGridSize(buildActiveWorld(game));
   useEffect(() => {
     const target = canvasRef.current;
     if (!target) return;
@@ -191,7 +192,7 @@ export function MapView({ game, index, onHover, onTravel, onSave, saveNote, gps 
               key={place.id}
               type="button"
               className={`map-pin${locked ? " locked" : ""}${placeIndex === index ? " selected" : ""}`}
-              style={{ left: `${((place.tx + 0.5) / COLS) * 100}%`, top: `${((place.ty + 0.5) / ROWS) * 100}%` }}
+              style={{ left: `${((place.tx + 0.5) / grid.cols) * 100}%`, top: `${((place.ty + 0.5) / grid.rows) * 100}%` }}
               aria-label={place.name}
               onClick={() => onTravel(place)}
               onMouseEnter={() => onHover(placeIndex)}

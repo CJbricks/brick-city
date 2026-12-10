@@ -19,6 +19,7 @@ describe("street races and rematches", () => {
     expect(STREET_OPPONENTS.map((row) => row.id)).toEqual([
       "tess", "kit", "otto", "mara",
       "joss", "quill", "soren", "breeze", "cedar", "noct",
+      "huett", "pip", "hart",
     ]);
     expect(REMATCH_COOLDOWN_DAYS).toBe(10);
     expect(STREET_RACE_ENERGY).toBe(2);

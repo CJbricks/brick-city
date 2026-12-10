@@ -22,10 +22,12 @@ import {
   FAST_TRAVEL_FATIGUE,
   FAST_TRAVEL_NUTRITION,
   ROAD_BRICK_RIDGEVIEW,
+  ROAD_FLATLAND_LAKEPORT,
   ROAD_RIDGEVIEW_FLATLAND,
   cityGuideGreeting,
   depotDestinations,
   flatlandRoadOpen,
+  lakeportRoadOpen,
   ridgeviewRoadOpen,
   roadExitBlockedMessage,
 } from "@/lib/travel";
@@ -61,6 +63,7 @@ function cityLabel(cityId) {
   if (cityId === "brick-city") return "Brick City";
   if (cityId === "ridgeview") return "Ridgeview";
   if (cityId === "flatland") return "Flatland";
+  if (cityId === "lakeport") return "Lakeport";
   return cityId;
 }
 
@@ -83,6 +86,10 @@ export function applyFastTravel(state, cityId) {
   next.city = cityId;
   next.mapId = cityId;
   next.position = homeSpawnFor(cityId);
+  if (cityId === "lakeport") {
+    next.progress = next.progress || {};
+    next.progress.lakeportVisited = true;
+  }
   const lines = [
     `Bus to ${cityLabel(cityId)}.`,
     `−${FAST_TRAVEL_ENERGY} energy. A short ride.`,
@@ -124,6 +131,19 @@ export function applyEnterRoad(state, roadId, side = "west") {
         : "You leave Ridgeview toward Flatland. Optional challengers on the gravel — race or skip.",
     ]);
   }
+  if (roadId === ROAD_FLATLAND_LAKEPORT) {
+    if (side !== "east" && !lakeportRoadOpen(state)) {
+      return refuse(state, [roadExitBlockedMessage("flatland")]);
+    }
+    const next = clone(state);
+    next.mapId = ROAD_FLATLAND_LAKEPORT;
+    next.position = roadArrivalSpawn(ROAD_FLATLAND_LAKEPORT, side === "east" ? "east" : "west");
+    return finish(state, next, [
+      side === "east"
+        ? "You leave Lakeport west on the river road."
+        : "You leave Flatland toward Lakeport. Optional challengers on the shoulder — race or skip.",
+    ]);
+  }
   return refuse(state, ["That road is not on the map."]);
 }
 
@@ -135,15 +155,22 @@ export function applyArriveFromRoad(state, roadId) {
   let cityId = null;
   if (roadId === ROAD_BRICK_RIDGEVIEW) cityId = "ridgeview";
   if (roadId === ROAD_RIDGEVIEW_FLATLAND) cityId = "flatland";
+  if (roadId === ROAD_FLATLAND_LAKEPORT) cityId = "lakeport";
   if (!cityId) return refuse(state, ["Nowhere to arrive."]);
 
-  const first = !citiesReached(next).includes(cityId);
   next.city = cityId;
   next.mapId = cityId;
   next.position = homeSpawnFor(cityId);
+  if (cityId === "lakeport") {
+    next.progress = next.progress || {};
+    next.progress.lakeportVisited = true;
+  }
   const lines = [...markReached(next, cityId)];
   const guide = cityGuideGreeting(cityId, state);
-  if (first && guide) {
+  // The guide function already knows if this is the first time. Lakeport
+  // can be on the shelf before the first walk, so `first` (the list)
+  // is the wrong test there.
+  if (guide) {
     lines.push(...guide.lines);
     return finish(state, next, lines, { speaker: guide.speaker });
   }
@@ -159,6 +186,7 @@ export function applyReturnFromRoad(state, roadId) {
   let cityId = "brick-city";
   if (roadId === ROAD_BRICK_RIDGEVIEW) cityId = "brick-city";
   if (roadId === ROAD_RIDGEVIEW_FLATLAND) cityId = "ridgeview";
+  if (roadId === ROAD_FLATLAND_LAKEPORT) cityId = "flatland";
   next.city = cityId;
   next.mapId = cityId;
   next.position = homeSpawnFor(cityId);

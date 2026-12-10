@@ -265,9 +265,11 @@ import {
 import {
   FAST_TRAVEL_ENERGY,
   ROAD_BRICK_RIDGEVIEW,
+  ROAD_FLATLAND_LAKEPORT,
   ROAD_RIDGEVIEW_FLATLAND,
   depotDestinations,
   flatlandRoadOpen,
+  lakeportRoadOpen,
   ridgeviewRoadOpen,
   roadExitBlockedMessage,
 } from "@/lib/travel";
@@ -295,6 +297,22 @@ import {
   trailRaceNeedsMessage,
   trailRaceStatus,
 } from "@/lib/trailRaces";
+import {
+  LAKEPORT_RACE_ORDER,
+  isLakeportRaceOpen,
+  lakeportRaceFinishedFlag,
+  lakeportRaceNeedsMessage,
+} from "@/lib/lakeportRaces";
+import {
+  BRASS_STOOP_NAME,
+  applyBakeryBun,
+  applyBibStart,
+  applyBibTurnin,
+  applyLakeportLook,
+  applyLibraryBoard,
+  lakeportChat,
+  lakeportMenu,
+} from "@/lib/lakeport";
 import {
   BACKYARD_EVENTS,
   backyardById,
@@ -908,6 +926,15 @@ export function createNewGame({ name, gender }) {
       bigsBackyardFinished: false,
       bpnGoOneMoreFinished: false,
       stormCityBackyardFinished: false,
+      // Lakeport visit and races. Missing on an old save means false / null.
+      lakeportVisited: false,
+      lakeportBib: null,
+      necklace5kFinished: false,
+      hillMileFinished: false,
+      lantern10kFinished: false,
+      bayHalfFinished: false,
+      lakefrontMarathonFinished: false,
+      bannerQualifierFinished: false,
       rivalWins: 0,
       rivalLosses: 0,
       totalMiles: 0,
@@ -1857,6 +1884,9 @@ export function applyRace(state, raceId, roll = 0.5, choice, rng = Math.random) 
   if (TRAIL_RACE_ORDER.includes(raceId) && !isTrailRaceOpen(state, raceId)) {
     return refuse(state, [`${race.name} is still locked. ${trailRaceNeedsMessage(state, raceId)}`]);
   }
+  if (LAKEPORT_RACE_ORDER.includes(raceId) && !isLakeportRaceOpen(state, raceId)) {
+    return refuse(state, [`${race.name} is still locked. ${lakeportRaceNeedsMessage(state, raceId)}`]);
+  }
   const energyCost = race.energy || 1;
   if (readEnergy(state) < energyCost) {
     return refuse(state, [LOW_ENERGY]);
@@ -1882,6 +1912,8 @@ export function applyRace(state, raceId, roll = 0.5, choice, rng = Math.random) 
   const firstMarathon = raceId === "marathon" && !Boolean(before.progress.marathonFinished);
   const trailFlag = trailRaceFinishedFlag(raceId);
   const firstTrail = trailFlag && !Boolean(before.progress[trailFlag]);
+  const lakeFlag = lakeportRaceFinishedFlag(raceId);
+  const firstLake = lakeFlag && race.premier && !Boolean(before.progress?.[lakeFlag]);
   const fuel = addRaceFuel(next);
   if (fuel) lines.push(`${nutritionTuning(next).name} tops you up with ${fuel} nutrition at the gun.`);
   if (threat.bonk && !rescued && threat.dnf) {
@@ -1947,6 +1979,11 @@ export function applyRace(state, raceId, roll = 0.5, choice, rng = Math.random) 
       celebrate = true;
       if (!speaker) speaker = "Ridgeview booth";
     }
+    if (firstLake && lakeFlag && next.progress[lakeFlag]) {
+      lines.push(`First ${race.name}. Banner Street keeps the time.`);
+      celebrate = true;
+      if (!speaker) speaker = "Riverbend booth";
+    }
   }
   next.calendar.trainedToday = true;
   const sore = nextSoreness(next, { hard: true, style: race.style, id: raceId, nightRisk: 0 });
@@ -1986,6 +2023,8 @@ function markRaceFinished(state, raceId) {
   if (raceId === "marathon") state.progress.marathonFinished = true;
   const trailFlag = trailRaceFinishedFlag(raceId);
   if (trailFlag) state.progress[trailFlag] = true;
+  const lakeFlag = lakeportRaceFinishedFlag(raceId);
+  if (lakeFlag) state.progress[lakeFlag] = true;
 }
 
 function noticeBrands(state, lines, event, rng) {
@@ -2948,6 +2987,29 @@ export function perform(state, action, roll = 0.5, rng = Math.random) {
       return applyBackyardStart(state, action.id);
     case "backyard-loop":
       return applyBackyardLoop(state, action.choice, rng);
+    case "lakeport-bun": {
+      const baked = applyBakeryBun(state);
+      if (!baked.ok) return refuse(state, baked.lines);
+      sample(baked.state);
+      return finish(state, baked.state, baked.lines);
+    }
+    case "lakeport-look":
+      return applyLakeportLook(state, action.id);
+    case "lakeport-bib-start": {
+      const started = applyBibStart(state);
+      if (!started.ok) return refuse(state, started.lines);
+      return finish(state, started.state, started.lines);
+    }
+    case "lakeport-bib-turnin": {
+      const turned = applyBibTurnin(state);
+      if (!turned.ok) return refuse(state, turned.lines);
+      return finish(state, turned.state, turned.lines);
+    }
+    case "lakeport-library": {
+      const read = applyLibraryBoard(state);
+      if (!read.ok) return refuse(state, read.lines);
+      return finish(state, read.state, read.lines);
+    }
     case "open-forecast":
       return finish(state, clone(state), forecastLines(state));
     default:
@@ -3183,6 +3245,10 @@ function napMenuItem(state) {
 }
 
 export function menuFor(locationId, state) {
+  // Lakeport shops that are not the shared six buildings. Null means
+  // this id belongs to the switch below (track, store, depot, ...).
+  const lakeport = lakeportMenu(locationId, state);
+  if (lakeport) return lakeport;
   switch (locationId) {
     case "home": {
       const meals = dailyCount(state.calendar, "homeMeals", "homeMealUsed");
@@ -3224,12 +3290,14 @@ export function menuFor(locationId, state) {
       // The arrival line is empty in Brick City, so a new game still
       // hears the old sentence. A later city adds one line about NEW.
       const arrival = catalogArrivalMessage(state);
+      const inLakeport = state?.city === "lakeport";
+      const stoop = inLakeport
+        ? `${BRASS_STOOP_NAME}. You came down the stoop into dark painted wood, gold letters, and a warm lamp. Nia is on the stool.`
+        : "Manager Nia is lacing a demo shoe on the stool.";
       return {
-        title: "Run Store",
-        speaker: "Run Store",
-        intro: arrival
-          ? `Manager Nia is lacing a demo shoe on the stool.\n${arrival}`
-          : "Manager Nia is lacing a demo shoe on the stool.",
+        title: inLakeport ? BRASS_STOOP_NAME : "Run Store",
+        speaker: inLakeport ? BRASS_STOOP_NAME : "Run Store",
+        intro: arrival ? `${stoop}\n${arrival}` : stoop,
         items: [
           // One row, every day. The card behind it changes. The label
           // and the SHIFT_ENERGY cost do not, so the board stays put.
@@ -3358,6 +3426,23 @@ export function menuFor(locationId, state) {
                 { type: "open-race", id },
                 blocked,
                 sick ? SICKNESS_BLOCK_MESSAGE : trailRaceNeedsMessage(state, id),
+              );
+            })
+            : []),
+          // Lakeport keeps the Brick City card above, then adds its own.
+          ...(state?.city === "lakeport"
+            ? LAKEPORT_RACE_ORDER.map((id) => {
+              const race = RACES[id];
+              const open = isLakeportRaceOpen(state, id);
+              const blocked = sick || !open;
+              return item(
+                race.name,
+                open
+                  ? `${race.energy} energy · race readiness`
+                  : lakeportRaceNeedsMessage(state, id),
+                { type: "open-race", id },
+                blocked,
+                sick ? SICKNESS_BLOCK_MESSAGE : lakeportRaceNeedsMessage(state, id),
               );
             })
             : []),
@@ -3566,14 +3651,31 @@ export function menuFor(locationId, state) {
         ));
       }
       if (city === "flatland") {
+        const open = lakeportRoadOpen(state);
         items.push(item(
           "Walk the road back to Ridgeview",
           "Return west on the farm road",
           { type: "enter-road", id: ROAD_RIDGEVIEW_FLATLAND, side: "east" },
         ));
+        items.push(item(
+          open ? "Walk the road to Lakeport" : "Road to Lakeport (locked)",
+          open
+            ? "Long walk · optional challengers"
+            : roadExitBlockedMessage("flatland"),
+          { type: "enter-road", id: ROAD_FLATLAND_LAKEPORT },
+          !open,
+          roadExitBlockedMessage("flatland"),
+        ));
+      }
+      if (city === "lakeport") {
+        items.push(item(
+          "Walk the road back to Flatland",
+          "Return west on the river road",
+          { type: "enter-road", id: ROAD_FLATLAND_LAKEPORT, side: "east" },
+        ));
       }
       for (const id of dests) {
-        const label = id === "brick-city" ? "Brick City" : id === "ridgeview" ? "Ridgeview" : "Flatland";
+        const label = CITIES[id]?.name || id;
         items.push(item(
           `Bus to ${label}`,
           `${FAST_TRAVEL_ENERGY} energy · small fatigue`,
@@ -3595,29 +3697,36 @@ export function menuFor(locationId, state) {
     }
     case "road-east": {
       const mapId = state?.mapId;
+      const roadId = mapId === ROAD_FLATLAND_LAKEPORT
+        ? ROAD_FLATLAND_LAKEPORT
+        : mapId === ROAD_RIDGEVIEW_FLATLAND
+          ? ROAD_RIDGEVIEW_FLATLAND
+          : ROAD_BRICK_RIDGEVIEW;
+      const label = mapId === ROAD_FLATLAND_LAKEPORT
+        ? "Enter Lakeport"
+        : mapId === ROAD_RIDGEVIEW_FLATLAND
+          ? "Enter Flatland"
+          : "Enter Ridgeview";
       return {
         title: "Road ahead",
         speaker: "Road",
         items: [
-          item(
-            mapId === ROAD_RIDGEVIEW_FLATLAND ? "Enter Flatland" : "Enter Ridgeview",
-            "Arrive in town",
-            { type: "arrive-road", id: mapId === ROAD_RIDGEVIEW_FLATLAND ? ROAD_RIDGEVIEW_FLATLAND : ROAD_BRICK_RIDGEVIEW },
-          ),
+          item(label, "Arrive in town", { type: "arrive-road", id: roadId }),
         ],
       };
     }
     case "road-west": {
       const mapId = state?.mapId;
+      const roadId = mapId === ROAD_FLATLAND_LAKEPORT
+        ? ROAD_FLATLAND_LAKEPORT
+        : mapId === ROAD_RIDGEVIEW_FLATLAND
+          ? ROAD_RIDGEVIEW_FLATLAND
+          : ROAD_BRICK_RIDGEVIEW;
       return {
         title: "Road behind",
         speaker: "Road",
         items: [
-          item(
-            "Head back",
-            "Return to the last town",
-            { type: "return-road", id: mapId === ROAD_RIDGEVIEW_FLATLAND ? ROAD_RIDGEVIEW_FLATLAND : ROAD_BRICK_RIDGEVIEW },
-          ),
+          item("Head back", "Return to the last town", { type: "return-road", id: roadId }),
         ],
       };
     }
@@ -4513,6 +4622,8 @@ export function sponsorMenuItems(state) {
 }
 
 export function chatLines(locationId, state = null) {
+  const lakeportLine = lakeportChat(locationId);
+  if (lakeportLine) return lakeportLine;
   if (locationId === "chat-juniper") {
     return {
       speaker: "Juniper Hale",
@@ -4617,6 +4728,7 @@ export function chatLines(locationId, state = null) {
         "Finish the Brick City Half and Marathon to open the road to Ridgeview.",
         "Walk it once. After you arrive, this depot buses you between discovered cities.",
         "Finish all four Ridgeview premiers to open the road to Flatland.",
+        "Finish Flatland's three premier yards to open the road to Lakeport.",
       ],
     };
   }

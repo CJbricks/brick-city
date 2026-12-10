@@ -193,6 +193,18 @@ export function deserialize(raw) {
     if (typeof data.progress.bigsBackyardFinished !== "boolean") data.progress.bigsBackyardFinished = false;
     if (typeof data.progress.bpnGoOneMoreFinished !== "boolean") data.progress.bpnGoOneMoreFinished = false;
     if (typeof data.progress.stormCityBackyardFinished !== "boolean") data.progress.stormCityBackyardFinished = false;
+    // Lakeport. Missing on an old save means you have not been, and you
+    // have not finished the races. The version stays 1.
+    if (typeof data.progress.lakeportVisited !== "boolean") data.progress.lakeportVisited = false;
+    if (data.progress.lakeportBib !== "started" && data.progress.lakeportBib !== "seen" && data.progress.lakeportBib !== "done") {
+      data.progress.lakeportBib = null;
+    }
+    if (typeof data.progress.necklace5kFinished !== "boolean") data.progress.necklace5kFinished = false;
+    if (typeof data.progress.hillMileFinished !== "boolean") data.progress.hillMileFinished = false;
+    if (typeof data.progress.lantern10kFinished !== "boolean") data.progress.lantern10kFinished = false;
+    if (typeof data.progress.bayHalfFinished !== "boolean") data.progress.bayHalfFinished = false;
+    if (typeof data.progress.lakefrontMarathonFinished !== "boolean") data.progress.lakefrontMarathonFinished = false;
+    if (typeof data.progress.bannerQualifierFinished !== "boolean") data.progress.bannerQualifierFinished = false;
     // mapId: overworld you walk. Missing means the city you are in, or Brick City.
     if (typeof data.mapId !== "string" || !data.mapId) {
       data.mapId = typeof data.city === "string" && data.city ? data.city : "brick-city";

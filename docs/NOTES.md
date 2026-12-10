@@ -498,12 +498,12 @@ The same check covers every city that has a map. `cityMaps()` in `src/game/town.
 |---|---|---|
 | Brick City | Yes. This is the overworld you walk. | 1 |
 | Ridgeview | Yes (trail / mountain town) | 1 |
-| Lakeport | No | none |
+| Lakeport | Yes (marathon / Back Bay town, bigger grid) | 1 |
 | Mesa Verde Flats | No | none |
 | Flatland | Yes (farm / backyard town) | 1 |
 | Summit Hollow | No | none |
 
-Road maps between Brick City↔Ridgeview and Ridgeview↔Flatland are separate overworlds (not city plaques). When a later town gets tiles, add it to `cityMaps()` with one welcome sign and take its name off `UNBUILT_CITIES`.
+Road maps between Brick City↔Ridgeview, Ridgeview↔Flatland, and Flatland↔Lakeport are separate overworlds (not city plaques). When a later town gets tiles, add it to `cityMaps()` with one welcome sign and take its name off `UNBUILT_CITIES`. Set `built: true` on that city in `CITIES`.
 
 ## Controls
 
@@ -1110,7 +1110,7 @@ The **first** trip is a walkable **road map** (`road-brick-ridgeview`) with opti
 
 After a city is in `citiesReached`, every town **depot** offers **fast travel** between discovered cities for `FAST_TRAVEL_ENERGY` (2) energy, `FAST_TRAVEL_FATIGUE` (4), and a small food hit. You can still walk the road.
 
-A city already listed in `citiesReached` opens its road even when the race flags are still false. Walking here for real writes that list after the races, so a normal save does not skip them. The `PASSPORT` nick name writes the full list on purpose and leaves `halfFinished` and the Ridgeview premier flags false. Lakeport, Mesa Verde Flats, and Summit Hollow get the same shelf stamp. They are not maps, so the bus does not offer them. See **Cheat codes (Nick Names)**.
+A city already listed in `citiesReached` opens its road even when the race flags are still false. Walking here for real writes that list after the races, so a normal save does not skip them. The `PASSPORT` nick name writes the full list on purpose and leaves `halfFinished` and the Ridgeview premier flags false. Mesa Verde Flats and Summit Hollow get the shelf stamp and are still not maps, so the bus does not offer them. Lakeport is a map. `PASSPORT` opens its road and its bus. See **Lakeport** and **Cheat codes (Nick Names)**.
 
 ### Ridgeview town
 
@@ -1189,7 +1189,7 @@ Version stays **`brick-city-save-v1`**. New fields get safe defaults on load: `m
 
 ### What is still later
 
-Lakeport, Mesa Verde Flats, Summit Hollow maps, and real-life run logging are still design-only. Shoe / nutrition / gear sponsors stay as in this private prototype.
+Mesa Verde Flats, Summit Hollow, and real-life run logging are still design-only. Lakeport is walkable. Shoe / nutrition / gear sponsors stay as in this private prototype.
 
 ## Town layouts
 
@@ -1200,7 +1200,8 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 | Brick City | Baseline grid in `town.js` — double-tile streets, plaza, track oval east of the booth, mountain switchbacks north |
 | Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale), track booth marked with a TRACK board and Lane Holt |
 | Flatland | One big country crossroads, small NW building cluster, long farm roads, open field patches in the quadrants, practice yard on an east spur |
-| Lakeport / Mesa Verde / Summit Hollow | Still unbuilt |
+| Lakeport | Back Bay grid, bigger than 72×66. See **Lakeport** below |
+| Mesa Verde / Summit Hollow | Still unbuilt |
 
 `layoutEngine.js` stamps a layout object (`roads`, `track`, `scatters`) onto a blank grass grid. Sidewalks (`s`) stop one tile before asphalt so curbs stay continuous — `roadInterruptions` fails if an `s` sits between two `r` cells. `sidewalkStubs` fails if a sidewalk tip dead-ends into grass (door mats and city-sign pads are allowed tips). Every town shares the same closed `TRACK_ROWS` oval so lane corners never chop mid-tile.
 
@@ -1257,6 +1258,7 @@ Each overworld can look different without sharing one door grid. `src/game/townT
 | Brick City | Bright lawn green | Round canopy | Original brick / wood drawers |
 | Ridgeview | Cool alpine green + golden meadow patches | Tall conifers (spruce / pine) | Chamonix chalets (slate roof, cream plaster, dark wood) and Auburn Gold Rush false-front shops |
 | Flatland | Slightly warmer farm lawn | Round (same drawers as Brick City for now) | Brick City drawers |
+| Lakeport | Forest lawn, cream tips | Broad elms | Brownstone kit. See **Lakeport** |
 
 `renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
 
@@ -1277,3 +1279,67 @@ Those landmarks were solid, and they sat on ordinary lawn (`g`). Lawn is not a p
 Flatland was not edited. It still has its own `kiln-stack` (a red block on grass above a road, same drawer, no kiln place). Its dirt plaza also still runs through `dirtStyle`: the whole rect sits inside Brick City's cobble box, so that plaza is cobblestone. That is uniform, not Ridgeview's stray corner, so it was left alone.
 
 Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.
+
+## Lakeport
+
+Lakeport is the marathon city. It unlocks after Flatland: finish Big's Backyard, BPN Go One More, and Storm City Backyard, then walk `road-flatland-lakeport`. The depot bus works after that first arrival. `PASSPORT` opens the road and the bus without finishing those yards, and it does not mark the races finished.
+
+### Why the shelf list lies a little
+
+`CITIES` in `src/lib/constants.js` lists Lakeport *before* Flatland. `citiesReached()` treats a later name as "you also reached everyone before them." So a save that has been to Flatland already contains the word `lakeport`. That word stocks the shelf. It does not mean you have walked the town.
+
+`lakeportDiscovered()` in `src/lib/travel.js` is the visit check. It is true when `progress.lakeportVisited` is set (the walk or the bus writes that), or when the list includes Summit Hollow (`PASSPORT` writes the whole list), or when the list names Lakeport without naming Flatland. The road opens on that visit **or** on the three Flatland premier yards. An old `brick-city-save-v1` file has none of the new flags. Load fills them with false / null. The version stays 1.
+
+### Design sheet
+
+Two public sites, looked at while the palette was chosen. No logos, no copied photos, no brand names on buildings.
+
+**Tracksmith** (https://www.tracksmith.com) drives the town. Their live CSS uses navy `#0A1E32` for headings, brass `#9A825C` for links and accents, and creams such as `#F3EDE1` and `#F4F0E9`. Headlines are a serif (`SainteColombe`); small labels are a condensed sans. The feeling is classic New England and quiet. Lakeport's lawn is a forest green (`#1E4A38`) so the common reads as a park, with cream tips instead of Brick City's lime. Doors and the river use the navy. Shop letters use the brass. Burgundy (`#6B2E3C`) is the awning and the oval, in the same family as their cabernet clothing colors, not a copied swatch.
+
+**Oxford Pennant** (https://oxfordpennant.com) is only the felt-banner layer: finish bunting, street pennants, the oval stands. Their announcement bar and logo fill are navy `#0A2240`. Felt colors on the page include cardinal `#922C48`, gold `#CFC393` and `#FFB71B`, and cream `#F1E4B2`. The game draws original triangles and the words `BAY`, `MILE`, and `LP`. It does not copy a pennant shape from their catalog.
+
+Bandit Running was looked at and then dropped. Lakeport does not use its black-and-electric palette.
+
+**The Brass Stoop** is the running shop, on Brass Street (the Newbury Street role). Brownstone, a stoop at the north door, dark painted wood, gold letters `BRASS STOOP`, a warm lamp in the bay window. The menu is still the Run Store, so Lakeport's shelf rows from the catalog show up there and wear `NEW` when Lakeport is the furthest town you have reached. The name is not Tracksmith.
+
+**Riverbend Oval** is the track. The walkable lane is the same `TRACK_ROWS` oval every town uses, so corners stay connected. Stands, a brick-and-ivy wall, cream lane dashes, and a brass curb are the extra picture. The real place this is based on is the **Morrison Outdoor Track at Steinbrenner Stadium** at MIT. Tracksmith's own Boston speed-session pages say the workout is "at the MIT track" and, on one page, "MIT Steinbrenner Stadium" (for example https://www.tracksmith.com/events/speed-session-boston-5-6 and https://www.tracksmith.com/bo/events/wednesday-speed-workout-boston-9-21-22). MIT's facilities page (https://mtfxc.mit.edu/facilities.php) names it the Morrison Outdoor Track: a 400 meter oval, eight lanes. The game oval is not a scale model of those eight lanes. It is the shared stamp, dressed to read as that kind of collegiate track.
+
+### Districts
+
+The grid is **90 by 102** tiles, north at the top. Boston, simplified, with original street names:
+
+| District | What you walk |
+|---|---|
+| River | Water on the north, a boardwalk, three bridges (two footbridges and a cable-stayed deck), the esplanade, the boathouse |
+| Avenues | Lantern, Stoop, Mall (two carriageways, a tree row, a path), Brass, Banner. Cross streets Ash, Birch, Cedar, Dart, Elm, Fern |
+| East | Common paths, then Dome Hill and the gold capitol |
+| Plaza | South of Banner: library, Harbor Line stair, activity board, finish gantry and bleachers on the grass so the road stays open |
+| South | Necklace park (trail runs and tall grass), the yard bell (backyard ultras), Riverbend Oval |
+| Downtown | Elm and a stepped road east of the grid, Gilt Hall with the gilded tower |
+
+Brass Street is the shopping row: Felt & Flour, Lantern Bindery, Ivory Brim, the neon `BAY` sign, and The Brass Stoop. People stand on grass beside the paths. They do not stand in the middle of a one-tile sidewalk, because that would seal the street.
+
+Every town menu is here too: inn, grocery, gym, store, clinic, cafe, depot, park, track (5K, 10K, half, marathon, plus Lakeport's card), arboretum gate, activity board, yard, and the run club. Lakeport's own races are the Necklace 5K, Dome Hill Mile, Lantern 10K, Bay Half, Lakefront Marathon, and Banner Qualifier. The last four are the premiers. Bess Hart's bib errand is a small optional job: read the board in Arch & Ivy, then go back.
+
+### A bigger map, and the phone
+
+`MAP_COLS` and `MAP_ROWS` stay 72 and 66. Lakeport passes `cols` and `rows` on its layout. `emptyGround`, the road painters, `assembleWorld`, `inBounds`, and `unreachableTiles` read the ground array they were given. `worldPixelSize(world)` is what the camera uses, so you can walk to column 80 without the view clamping at the old edge. The pause-map pins use `worldGridSize` the same way.
+
+A second full-town canvas is how water blinks. Lakeport is about 90×102 tiles, under the 4096 pixel texture limit (`2880×3264`) but big enough that two copies are a lot of memory. `mapFrameCount` returns 1 for any town larger than 72×66. The shimmer dots on the water still move. NPC sprites set `cullable` so a phone does not draw people who are off screen. There is no tile-chunk system. One texture per town is still the simple path, and it stays smooth as long as the next city stays under 4096 pixels on a side.
+
+People do not wander. Adding a wander loop would move collision every frame and is easy to get wrong. Their lines are the life in the street.
+
+### How Lakeport was added (and how to add the next town)
+
+1. Set `built: true` on the city in `src/lib/constants.js`. `UNBUILT_CITIES` is everyone with `built: false`, so the name leaves that list by itself.
+2. Add a theme in `src/game/townThemes.js` and register it in `THEMES`.
+3. Add `src/game/maps/layouts/<town>Layout.js` with `roads`, `track`, buildings, places, one welcome sign, landmarks, and NPCs. Call `applyLayout`. Do not copy another town's coordinates.
+4. Add `src/game/maps/<town>.js` with `build<Town>World` and a home spawn. Register it in `cityMaps()`, `buildActiveWorld`, `homeSpawnFor`, and `placesFor` in `src/game/town.js`.
+5. If the grid is not 72×66, set `cols` and `rows` on the layout. The painters already follow the array. Keep both sides under 4096 pixels (`tiles × 32`).
+6. Add a road id in `src/lib/travel.js`, a `build` function in `src/game/maps/roads.js`, and the enter / arrive / return cases in `src/lib/travelActions.js`. Put the "walk the road" row on the previous town's depot menu. Gate it on the previous town's premier finishes, and also on `citiesReached`, with an explicit note if `CITIES` order would open the town too early (that is the Lakeport case).
+7. Add the town id to `BUILT_TRAVEL_CITIES` so the bus lists it. `PASSPORT` reads that array. Update the cheat test that lists bus ids.
+8. New race flags go on `progress` in `createNewGame` and in `deserialize` in `src/lib/save.js`, defaulting to false. Do not bump the save version.
+9. Draw with the building kit's door boxes. Extra storefronts can be landmarks plus a mat. A menu is the interior. There is no indoor map.
+10. Run `npm test`, `npm run lint`, and `npm run build`. The layout tests walk every door from home. If a sidewalk cuts a road, or a tip dies in grass, those tests fail on purpose.
+
+Mesa Verde Flats is the next name in the chain after Lakeport. It does not have tiles yet.

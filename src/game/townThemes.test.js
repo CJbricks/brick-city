@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   BRICK_CITY_THEME,
   FLATLAND_THEME,
+  LAKEPORT_THEME,
   RIDGEVIEW_THEME,
   knownThemeIds,
   themeFor,
@@ -19,12 +20,14 @@ import { createNewGame } from "@/lib/activities";
 import { canReach, isBlocked } from "@/game/town";
 
 describe("town themes", () => {
-  it("registers brick-city, ridgeview, and flatland", () => {
-    expect(knownThemeIds().sort()).toEqual(["brick-city", "flatland", "ridgeview"]);
+  it("registers brick-city, ridgeview, flatland, and lakeport", () => {
+    expect(knownThemeIds().sort()).toEqual(["brick-city", "flatland", "lakeport", "ridgeview"]);
     expect(themeFor("brick-city")).toBe(BRICK_CITY_THEME);
     expect(themeFor("ridgeview")).toBe(RIDGEVIEW_THEME);
     expect(themeFor("flatland")).toBe(FLATLAND_THEME);
+    expect(themeFor("lakeport")).toBe(LAKEPORT_THEME);
     expect(themeFor("road-brick-ridgeview")).toBe(BRICK_CITY_THEME);
+    expect(themeFor("road-flatland-lakeport")).toBe(LAKEPORT_THEME);
   });
 
   it("gives Ridgeview an alpine palette distinct from Brick City", () => {
@@ -33,6 +36,11 @@ describe("town themes", () => {
     expect(BRICK_CITY_THEME.treeShape).toBe("round");
     expect(RIDGEVIEW_THEME.buildingStyle).toBe("ridgeview");
     expect(BRICK_CITY_THEME.buildingStyle).toBe("brick-city");
+    expect(LAKEPORT_THEME.buildingStyle).toBe("lakeport");
+    expect(LAKEPORT_THEME.treeShape).toBe("elm");
+    expect(LAKEPORT_THEME.navy).toBe("#0A1E32");
+    expect(LAKEPORT_THEME.brass).toBe("#9A825C");
+    expect(LAKEPORT_THEME.grassA).not.toBe(BRICK_CITY_THEME.grassA);
     expect(RIDGEVIEW_THEME.slateRoof).toBeTruthy();
     expect(RIDGEVIEW_THEME.chaletWall).toBeTruthy();
     expect(RIDGEVIEW_THEME.auburnBrick).toBeTruthy();

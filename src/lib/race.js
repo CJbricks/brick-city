@@ -54,6 +54,7 @@ import {
   styleLabel,
 } from "@/lib/catalog";
 import { nutritionTuning, sponsorPace, sponsorSummaryLines } from "@/lib/sponsors";
+import { LAKEPORT_RACES } from "@/lib/lakeportRaces";
 import { TRAIL_RACES } from "@/lib/trailRaces";
 
 export { shoeById, shoeMiles, shoeWear } from "@/lib/catalog";
@@ -147,6 +148,9 @@ export const RACES = {
   },
   // Ridgeview premier mountain races (see trailRaces.js for unlocks).
   ...TRAIL_RACES,
+  // Lakeport marathon card (see lakeportRaces.js). The 5K through
+  // marathon above still show on this town's track too.
+  ...LAKEPORT_RACES,
 };
 
 export const RIVAL = {

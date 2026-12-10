@@ -153,8 +153,10 @@ function joinNames(names) {
  * the depot bus already read, and the road gates treat a listed city as
  * open. Race finish flags stay false: the Half and the Ridgeview
  * premiers are not marked done, they are only no longer a travel lock.
- * Towns with no map (Lakeport, Mesa Verde Flats, Summit Hollow) still
- * cannot be walked. Their models unlock; the bus does not offer them.
+ * Towns with no map (Mesa Verde Flats, Summit Hollow) still cannot be
+ * walked. Their models unlock; the bus does not offer them. Lakeport
+ * has a map, so the stamp opens its road and its depot the same way
+ * it opens Ridgeview and Flatland. Race flags stay false.
  */
 function applyPassport(state) {
   const before = citiesReached(state);

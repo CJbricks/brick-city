@@ -31,6 +31,7 @@ export const FIND_CHANCE = {
   mountain: 0.07,
   ridgeview: 0.08,
   flatland: 0.075,
+  lakeport: 0.07,
   road: 0.05,
 };
 
@@ -76,6 +77,15 @@ export const LOOT = {
     { id: "generic-vest", weight: 6 },
     { id: "yard-beacon", weight: WATCH_FIND_WEIGHT },
   ],
+  lakeport: [
+    { id: "gel", weight: 28 },
+    { id: "socks", weight: 18 },
+    { id: "flask", weight: 16 },
+    { id: "shake", weight: 14 },
+    { id: "generic-belt", weight: 6 },
+    { id: "generic-vest", weight: 6 },
+    { id: "ridge-chrono", weight: WATCH_FIND_WEIGHT },
+  ],
   road: [
     { id: "gel", weight: 50 },
     { id: "flask", weight: 20 },
@@ -111,7 +121,8 @@ export function forageArea(tx, ty, state = null) {
   const mapId = state ? currentMapId(state) : "brick-city";
   if (mapId === "ridgeview") return "ridgeview";
   if (mapId === "flatland") return "flatland";
-  if (mapId === "road-brick-ridgeview" || mapId === "road-ridgeview-flatland") return "road";
+  if (mapId === "lakeport") return "lakeport";
+  if (mapId === "road-brick-ridgeview" || mapId === "road-ridgeview-flatland" || mapId === "road-flatland-lakeport") return "road";
   if (ty <= 6 && tx >= 27) return "mountain";
   if (ty >= 22 && tx >= 14) return "park";
   return null;
