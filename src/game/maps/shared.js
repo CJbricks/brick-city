@@ -48,39 +48,56 @@ export const TRACK_ROWS = [
 
 export const DEFAULT_TRACK_ORIGIN = { tx: 27, ty: 11 };
 
-export function emptyGround(fill = "g") {
-  return Array.from({ length: MAP_ROWS }, () => Array(MAP_COLS).fill(fill));
+/**
+ * How wide and tall this grid actually is. Brick City, Ridgeview, and
+ * Flatland stay MAP_COLS × MAP_ROWS. Lakeport passes a bigger pair into
+ * emptyGround, and the painters have to follow THAT array — clipping to
+ * the old constants would leave the east of a bigger town as blank grass.
+ */
+export function gridLimits(ground) {
+  return {
+    cols: ground?.[0]?.length || MAP_COLS,
+    rows: ground?.length || MAP_ROWS,
+  };
+}
+
+export function emptyGround(fill = "g", cols = MAP_COLS, rows = MAP_ROWS) {
+  return Array.from({ length: rows }, () => Array(cols).fill(fill));
 }
 
 export function hRoad(ground, y, x0, x1, code = "r") {
+  const { cols, rows } = gridLimits(ground);
   for (let x = x0; x <= x1; x += 1) {
-    if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) ground[y][x] = code;
+    if (y >= 0 && y < rows && x >= 0 && x < cols) ground[y][x] = code;
   }
 }
 
 export function vRoad(ground, x, y0, y1, code = "r") {
+  const { cols, rows } = gridLimits(ground);
   for (let y = y0; y <= y1; y += 1) {
-    if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) ground[y][x] = code;
+    if (y >= 0 && y < rows && x >= 0 && x < cols) ground[y][x] = code;
   }
 }
 
 export function fillRect(ground, x0, y0, w, h, code) {
+  const { cols, rows } = gridLimits(ground);
   for (let y = y0; y < y0 + h; y += 1) {
     for (let x = x0; x < x0 + w; x += 1) {
-      if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) ground[y][x] = code;
+      if (y >= 0 && y < rows && x >= 0 && x < cols) ground[y][x] = code;
     }
   }
 }
 
-/** Tree border so you cannot walk off the map. */
+/** Tree border so you cannot walk off the map. Uses this grid's edges. */
 export function ringTrees(ground) {
-  for (let x = 0; x < MAP_COLS; x += 1) {
+  const { cols, rows } = gridLimits(ground);
+  for (let x = 0; x < cols; x += 1) {
     ground[0][x] = "t";
-    ground[MAP_ROWS - 1][x] = "t";
+    ground[rows - 1][x] = "t";
   }
-  for (let y = 0; y < MAP_ROWS; y += 1) {
+  for (let y = 0; y < rows; y += 1) {
     ground[y][0] = "t";
-    ground[y][MAP_COLS - 1] = "t";
+    ground[y][cols - 1] = "t";
   }
 }
 
@@ -190,34 +207,34 @@ export function assembleWorld({
   mountainOpen = true,
   mountainTrail = [],
 }) {
+  // Follow this ground's size. A 72×66 clip would drop Lakeport's south
+  // half and crash when an NPC stands past row 65.
+  const { cols, rows } = gridLimits(ground);
   const blocked = ground.map((row) => row.map((code) => !WALK.has(code)));
+  const inside = (x, y) => y >= 0 && y < rows && x >= 0 && x < cols;
   for (const building of buildings) {
     for (let y = building.y; y < building.y + building.h; y += 1) {
       for (let x = building.x; x < building.x + building.w; x += 1) {
-        if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) blocked[y][x] = true;
+        if (inside(x, y)) blocked[y][x] = true;
       }
     }
   }
   for (const mark of landmarks) {
     for (let y = mark.ty; y < mark.ty + mark.h; y += 1) {
       for (let x = mark.tx; x < mark.tx + mark.w; x += 1) {
-        if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) blocked[y][x] = true;
+        if (inside(x, y)) blocked[y][x] = true;
       }
     }
   }
   if (!mountainOpen) {
     for (const cell of mountainTrail) {
-      if (cell.ty >= 0 && cell.ty < MAP_ROWS && cell.tx >= 0 && cell.tx < MAP_COLS) {
-        blocked[cell.ty][cell.tx] = true;
-      }
+      if (inside(cell.tx, cell.ty)) blocked[cell.ty][cell.tx] = true;
     }
   }
 
-  const interact = Array.from({ length: MAP_ROWS }, () => Array(MAP_COLS).fill(null));
+  const interact = Array.from({ length: rows }, () => Array(cols).fill(null));
   for (const place of places) {
-    if (place.ty >= 0 && place.ty < MAP_ROWS && place.tx >= 0 && place.tx < MAP_COLS) {
-      interact[place.ty][place.tx] = place.id;
-    }
+    if (inside(place.tx, place.ty)) interact[place.ty][place.tx] = place.id;
   }
   for (const tile of trackSigns) {
     interact[tile.ty][tile.tx] = "track";

@@ -77,12 +77,13 @@
  * lit edge and the shaded edge. That is the 3-tone shading.
  */
 
-import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, COLS, LANDMARKS, ROWS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
+import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, LANDMARKS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
 import { compositionFor } from "@/game/buildingKit";
 import { RIDGEVIEW_PARK_ENTRANCE, RIDGEVIEW_TRACK_ENTRANCE } from "@/game/maps/layouts/ridgeviewLayout";
 import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
 import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
+import { drawLakeportBuilding, drawLakeportLandmark, drawLakeportLanes, drawLakeportScenery } from "@/game/lakeportArt";
 
 /** Set once per renderWorld so tile and building drawers share one look. */
 let activeTheme = BRICK_CITY_THEME;
@@ -168,6 +169,98 @@ export const PALETTES = {
     shoe: "#f7f7f7",
     sole: "#e56aa0",
     lace: "#2a4f8f",
+  },
+  // Lakeport kits. Tracksmith colors: navy, cream, burgundy, forest, brass.
+  // Original pixels. No club mark, no brand name on the shirt.
+  navy: {
+    cap: "#0A1E32",
+    panel: "#F3EDE1",
+    hair: "#1A120E",
+    skin: "#C68642",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#0A1E32",
+    stripe: "#F3EDE1",
+    trim: "#9A825C",
+    shorts: "#F3EDE1",
+    shoe: "#F7F4EE",
+    sole: "#9A825C",
+    lace: "#0A1E32",
+  },
+  burgundy: {
+    cap: "#6B2E3C",
+    panel: "#F4E9D7",
+    hair: "#2A160F",
+    skin: "#8D5524",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#6B2E3C",
+    stripe: "#F3EDE1",
+    trim: "#9A825C",
+    shorts: "#1A2744",
+    shoe: "#F7F4EE",
+    sole: "#6B2E3C",
+    lace: "#F3EDE1",
+  },
+  ivory: {
+    cap: "#F4F0E9",
+    panel: "#0A1E32",
+    hair: "#3A2418",
+    skin: "#F3C7A4",
+    eye: "#1c1c1c",
+    mouth: "#c45b4a",
+    shirt: "#F7F4EE",
+    stripe: "#0A1E32",
+    trim: "#9A825C",
+    shorts: "#0A1E32",
+    shoe: "#F7F4EE",
+    sole: "#9A825C",
+    lace: "#0A1E32",
+  },
+  forest: {
+    cap: "#1E4A38",
+    panel: "#F3EDE1",
+    hair: "#1A120E",
+    skin: "#E0B090",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#1E4A38",
+    stripe: "#F1E4B2",
+    trim: "#9A825C",
+    shorts: "#F3EDE1",
+    shoe: "#3A2418",
+    sole: "#1E4A38",
+    lace: "#F3EDE1",
+  },
+  volunteer: {
+    cap: "#F3EDE1",
+    panel: "#922C48",
+    hair: "#3A2418",
+    skin: "#F1C27D",
+    eye: "#1c1c1c",
+    mouth: "#c45b4a",
+    shirt: "#F7F4EE",
+    stripe: "#922C48",
+    trim: "#0A2240",
+    shorts: "#0A2240",
+    shoe: "#F7F4EE",
+    sole: "#0A2240",
+    lace: "#922C48",
+  },
+  rower: {
+    cap: "#0A2240",
+    panel: "#F1E4B2",
+    hair: "#1A120E",
+    skin: "#6B4423",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#0A2240",
+    stripe: "#F1E4B2",
+    trim: "#CFC393",
+    shorts: "#F3EDE1",
+    shoe: "#F7F4EE",
+    sole: "#0A2240",
+    lace: "#CFC393",
   },
   coach: {
     cap: "#f4f4f4",
@@ -1010,6 +1103,10 @@ function drawTree(ctx, px, py, x, y) {
     drawConifer(ctx, px, py, x, y);
     return;
   }
+  if (theme.treeShape === "elm") {
+    drawElm(ctx, px, py);
+    return;
+  }
   const cx = px + 16;
   const top = py + 3;
   const bands = [8, 12, 16, 20, 22, 24, 24, 22, 18, 14];
@@ -1050,11 +1147,26 @@ function drawConifer(ctx, px, py, x, y) {
   ink(ctx, cx - 1, top + 28, 2, 3, theme.treeTrunk);
 }
 
+function drawElm(ctx, px, py) {
+  const theme = activeTheme;
+  const cx = px + 16;
+  // Wider and lower than Brick City's round tree. A street elm.
+  ink(ctx, cx - 14, py + 10, 28, 14, theme.treeBands[1]);
+  ink(ctx, cx - 10, py + 6, 20, 10, theme.treeBands[0]);
+  ink(ctx, cx - 6, py + 8, 8, 4, theme.treeHighlight);
+  ink(ctx, cx - 2, py + 20, 4, 10, theme.treeTrunk);
+  ink(ctx, cx - 1, py + 20, 1, 8, theme.treeTrunkLit);
+}
+
 function drawWater(ctx, px, py, x, y, frame, ground) {
-  ink(ctx, px, py, TILE, TILE, frame ? "#2f86c8" : "#2676b4");
+  const theme = activeTheme;
+  const deep = theme.waterDeep || (frame ? "#2f86c8" : "#2676b4");
+  const mid = theme.water || (frame ? "#2f86c8" : "#2676b4");
+  ink(ctx, px, py, TILE, TILE, frame ? mid : deep);
   const shift = frame ? 4 : 0;
-  ink(ctx, px + 3 + shift, py + 7, 12, 2, "#8fd0ea");
-  ink(ctx, px + 14 - shift, py + 16, 10, 2, "#d4f2fb");
+  const glint = theme.waterLite || "#8fd0ea";
+  ink(ctx, px + 3 + shift, py + 7, 12, 2, glint);
+  ink(ctx, px + 14 - shift, py + 16, 10, 2, theme.waterLite || "#d4f2fb");
   ink(ctx, px + 6, py + 24, 8, 1, "#1d5e96");
   const shore = (dx, dy) => ground[y + dy]?.[x + dx] !== "w";
   if (shore(0, -1)) ink(ctx, px, py, TILE, 2, "#1a4e78");
@@ -1074,7 +1186,12 @@ function drawWater(ctx, px, py, x, y, frame, ground) {
 
 function drawTrack(ctx, px, py, x, y, ground) {
   const n = hash(x, y);
-  ink(ctx, px, py, TILE, TILE, (x + y) % 2 === 0 ? "#d0453c" : "#c43c34");
+  const theme = activeTheme;
+  const base = theme.trackSurface
+    ? ((x + y) % 2 === 0 ? theme.trackSurface : (theme.trackSurfaceAlt || theme.trackSurface))
+    : ((x + y) % 2 === 0 ? "#d0453c" : "#c43c34");
+  ink(ctx, px, py, TILE, TILE, base);
+  if (theme.trackLanes) drawLakeportLanes(ctx, px, py, theme);
   ink(ctx, px + (n % 20), py + 6, 6, 2, "#e86a62");
   ink(ctx, px + 4, py + 22, 8, 2, "#a32e28");
   const at = (dx, dy) => ground[y + dy]?.[x + dx];
@@ -1127,7 +1244,7 @@ function drawTile(ctx, code, x, y, ground, waterFrame) {
     case "x":
       // Shared stamp uses "x" for park / trail pads. On Ridgeview those
       // read as dusty tan pebble paths, not leftover asphalt.
-      if (activeTheme.id === "ridgeview") drawPebble(ctx, px, py, x, y);
+      if (activeTheme.id === "ridgeview" || activeTheme.trailPaint === "pebble") drawPebble(ctx, px, py, x, y);
       else drawRoad(ctx, px, py, x, y, ground);
       break;
     case "d":
@@ -1138,7 +1255,7 @@ function drawTile(ctx, code, x, y, ground, waterFrame) {
       // town's only "d" is that plaza. Paint it as the same dusty pebble
       // as the trails. Flatland still uses dirtStyle — its dirt rect sits
       // inside the cobble box and was left as-is.
-      if (activeTheme.id === "ridgeview") drawPebble(ctx, px, py, x, y);
+      if (activeTheme.id === "ridgeview" || activeTheme.plazaPaint === "pebble") drawPebble(ctx, px, py, x, y);
       else drawDirt(ctx, px, py, x, y);
       break;
     case "h":
@@ -2089,12 +2206,15 @@ export function renderWorld(state, waterFrame = 0) {
   const isRidge = world.id === "ridgeview";
   const scene = isBrick ? sceneryLayout() : sceneryLayoutForWorld(world);
   const canvas = document.createElement("canvas");
-  canvas.width = COLS * TILE;
-  canvas.height = ROWS * TILE;
+  // This world's grid, not the 72×66 constant. Lakeport is larger.
+  const rows = world.ground.length;
+  const cols = world.ground[0].length;
+  canvas.width = cols * TILE;
+  canvas.height = rows * TILE;
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  for (let y = 0; y < ROWS; y += 1) {
-    for (let x = 0; x < COLS; x += 1) {
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
       drawTile(ctx, world.ground[y][x], x, y, world.ground, waterFrame);
     }
   }
@@ -2103,10 +2223,13 @@ export function renderWorld(state, waterFrame = 0) {
   paintActivationPads(ctx, world);
   const buildings = world.buildings || BUILDINGS;
   const ridgeBuildings = activeTheme.buildingStyle === "ridgeview";
+  const lakeBuildings = activeTheme.buildingStyle === "lakeport";
   for (const building of buildings) {
     const px = building.x * TILE;
     const py = building.y * TILE;
-    if (ridgeBuildings) {
+    if (lakeBuildings) {
+      drawLakeportBuilding(ctx, building, activeTheme);
+    } else if (ridgeBuildings) {
       if (building.id === "home") drawRidgeHome(ctx, px, py, scene);
       if (building.id === "grocery") drawRidgeGrocery(ctx, px, py, scene);
       if (building.id === "gym") drawRidgeGym(ctx, px, py, scene);
@@ -2134,6 +2257,7 @@ export function renderWorld(state, waterFrame = 0) {
     drawParkAndTrackSigns(ctx, scene);
   } else {
     drawLandmarksFrom(ctx, world.landmarks || []);
+    if (world.id === "lakeport") drawLakeportScenery(ctx, activeTheme);
     drawDepotAt(ctx, world);
     if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
     // No far-north peak scraps. Those were three stacked gray rectangles
@@ -2308,6 +2432,9 @@ function drawLandmarksFrom(ctx, landmarks) {
     const y = mark.ty * TILE;
     const w = mark.w * TILE;
     const h = mark.h * TILE;
+    if (activeTheme.buildingStyle === "lakeport" && drawLakeportLandmark(ctx, mark, activeTheme)) {
+      continue;
+    }
     if (mark.id.startsWith("garden-bed")) {
       drawRaisedBed(ctx, x, y, w, h, gardenCropSalt(mark.id));
     } else if (mark.id === "garden-shed") {

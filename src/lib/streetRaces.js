@@ -121,6 +121,31 @@ export const STREET_OPPONENTS = [
     blurb: "Remy Noct jogs Flatland fence lines after dusk.",
     style: "versatile",
   },
+  // Lakeport's challenger, and the two optional runners on the river road.
+  {
+    id: "huett",
+    name: "Huett Trains",
+    title: "the banner-street kicker",
+    location: "race-huett",
+    blurb: "Huett Trains waits by the finish gantry. He talks like the stripe is already dry.",
+    style: "road",
+  },
+  {
+    id: "pip",
+    name: "Pip Sable",
+    title: "the river-road pacer",
+    location: "race-pip",
+    blurb: "Pip is walking to Lakeport. A mile on the shoulder is optional.",
+    style: "road",
+  },
+  {
+    id: "hart",
+    name: "Hart Quinn",
+    title: "the long-bridge jogger",
+    location: "race-hart",
+    blurb: "Hart jogs toward the cable bridge and will race you or wave you on.",
+    style: "road",
+  },
 ];
 
 export function streetOpponentById(id) {

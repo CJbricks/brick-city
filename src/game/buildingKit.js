@@ -120,6 +120,20 @@ export const BUILDING_COMPOSITIONS = {
   },
 };
 
+/**
+ * Extra paint for Lakeport's running shop. These are not a second door.
+ * The shared store composition still owns the door so the mat lines up.
+ * The stoop and the bay windows are drawn on top of that box.
+ * See drawBrassStoop in lakeportArt.js.
+ */
+export const LAKEPORT_STORE_FACE = {
+  shopfront: { x: 16, y: 8, w: 192, h: 22 },
+  letters: { x: 36, y: 16, w: 88, h: 8 },
+  stoop: { x: 88, y: 0, w: 48, h: 14 },
+  bayLeft: { x: 36, y: 84, w: 36, h: 28 },
+  bayRight: { x: 148, y: 84, w: 36, h: 28 },
+};
+
 export function compositionFor(id) {
   return BUILDING_COMPOSITIONS[id] || null;
 }

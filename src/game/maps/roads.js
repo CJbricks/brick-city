@@ -9,6 +9,7 @@
 
 import {
   ROAD_BRICK_RIDGEVIEW,
+  ROAD_FLATLAND_LAKEPORT,
   ROAD_RIDGEVIEW_FLATLAND,
 } from "@/lib/travel";
 import {
@@ -132,6 +133,59 @@ export function buildRidgeFlatRoadWorld() {
     buildings: [],
     places,
     npcs: RIDGE_FLAT_NPCS,
+    signs: [{ id: "sign-city", tx: 10, ty: 31 }],
+    landmarks: [],
+    activityBoard: null,
+    trackSigns: [],
+    mountainOpen: true,
+    mountainTrail: [],
+  });
+}
+
+const FLAT_LAKE_NPCS = [
+  {
+    id: "pip",
+    name: "Pip Sable",
+    tx: 22,
+    ty: 31,
+    facing: "down",
+    palette: "navy",
+    gender: "female",
+    location: "race-pip",
+    stand: { tx: 22, ty: 32 },
+  },
+  {
+    id: "hart",
+    name: "Hart Quinn",
+    tx: 50,
+    ty: 33,
+    facing: "up",
+    palette: "burgundy",
+    gender: "male",
+    location: "race-hart",
+    stand: { tx: 50, ty: 32 },
+  },
+];
+
+export function buildFlatLakeRoadWorld() {
+  const ground = createRoadGround();
+  // A strip of river north of the shoulder, plus a two-wide path down
+  // to the sidewalk so the view is a place you can stand, not a dead end.
+  fillRect(ground, 10, 8, 50, 8, "w");
+  vRoad(ground, 36, 18, 30, "s");
+  vRoad(ground, 37, 18, 30, "s");
+  const places = [
+    { id: "road-west", name: "Back to Flatland", tx: 3, ty: 32, facing: "left" },
+    { id: "road-east", name: "Into Lakeport", tx: 68, ty: 32, facing: "right" },
+    { id: "road-view", name: "River view", tx: 36, ty: 20, facing: "up" },
+  ];
+  return assembleWorld({
+    id: ROAD_FLATLAND_LAKEPORT,
+    info: { id: ROAD_FLATLAND_LAKEPORT, name: "River Road", motto: "The water keeps time" },
+    ground,
+    buildings: [],
+    places,
+    npcs: FLAT_LAKE_NPCS,
     signs: [{ id: "sign-city", tx: 10, ty: 31 }],
     landmarks: [],
     activityBoard: null,

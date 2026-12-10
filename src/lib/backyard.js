@@ -109,6 +109,14 @@ export function backyardUnlockStatus(state, eventId) {
   return { open: needs.every((n) => n.ok), needs };
 }
 
+/** All three premier yards. This is what opens the road to Lakeport. */
+export function allFlatlandPremiersFinished(state) {
+  const p = state?.progress || {};
+  return Boolean(p.bigsBackyardFinished)
+    && Boolean(p.bpnGoOneMoreFinished)
+    && Boolean(p.stormCityBackyardFinished);
+}
+
 export function backyardFinishedFlag(eventId) {
   const map = {
     "backyard-practice": "backyardPracticeBest",

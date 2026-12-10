@@ -56,10 +56,14 @@
  * the welcome sign.
  *
  * cityMaps() is the list of overworlds that actually exist. Brick City,
- * Ridgeview, and Flatland are built. Lakeport, Mesa Verde Flats, and
+ * Ridgeview, Flatland, and Lakeport are built. Mesa Verde Flats and
  * Summit Hollow stay in UNBUILT_CITIES. Road maps between towns are
  * separate overworlds (see src/game/maps/roads.js) and are not city
  * plaques — they are not in cityMaps().
+ *
+ * Lakeport is taller and wider than 72×66. Collision, the camera, and
+ * the pause map read worldGridSize(world) so a tile past column 72 is
+ * real ground there and still a wall in the older towns.
  *
  * The park trail keeps the pond loop and then winds south through tall
  * grass. The mountain trail keeps the gate at x=30 and then winds east
@@ -73,13 +77,15 @@ import { isMountainOpen } from "@/lib/unlocks";
 import { currentMapId } from "@/lib/travel";
 import { buildRidgeviewWorld, ridgeviewHomeSpawn, RIDGEVIEW_INFO, RIDGEVIEW_PLACES, RIDGEVIEW_SIGNS } from "@/game/maps/ridgeview";
 import { buildFlatlandWorld, flatlandHomeSpawn, FLATLAND_INFO, FLATLAND_PLACES, FLATLAND_SIGNS } from "@/game/maps/flatland";
+import { buildLakeportWorld, lakeportHomeSpawn, LAKEPORT_INFO, LAKEPORT_PLACES, LAKEPORT_SIGNS } from "@/game/maps/lakeport";
 import {
   buildBrickRidgeRoadWorld,
   buildRidgeFlatRoadWorld,
+  buildFlatLakeRoadWorld,
   roadWestSpawn,
   roadEastSpawn,
 } from "@/game/maps/roads";
-import { ROAD_BRICK_RIDGEVIEW, ROAD_RIDGEVIEW_FLATLAND } from "@/lib/travel";
+import { ROAD_BRICK_RIDGEVIEW, ROAD_FLATLAND_LAKEPORT, ROAD_RIDGEVIEW_FLATLAND } from "@/lib/travel";
 import { DEFAULT_TRACK_ORIGIN, TRACK_ROWS as SHARED_TRACK_ROWS } from "@/game/maps/shared";
 
 export { CITY_INFO };
@@ -817,7 +823,7 @@ export function townSquareSpawn() {
  * grass after a map cleanup. Returns null if nothing is open nearby.
  */
 export function nearestWalkableTile(world, fromTx, fromTy, maxSteps = 32) {
-  if (inBounds(fromTx, fromTy) && !isBlocked(world, fromTx, fromTy)) {
+  if (inBounds(fromTx, fromTy, world) && !isBlocked(world, fromTx, fromTy)) {
     return { tx: fromTx, ty: fromTy };
   }
   const seen = new Set([`${fromTx},${fromTy}`]);
@@ -831,7 +837,7 @@ export function nearestWalkableTile(world, fromTx, fromTy, maxSteps = 32) {
       if (seen.has(key)) continue;
       seen.add(key);
       const steps = current.steps + 1;
-      if (steps > maxSteps || !inBounds(tx, ty)) continue;
+      if (steps > maxSteps || !inBounds(tx, ty, world)) continue;
       if (!isBlocked(world, tx, ty)) return { tx, ty };
       queue.push({ tx, ty, steps });
     }
@@ -863,7 +869,7 @@ export function safePlayerPosition(state, world = null) {
     ? pos.facing
     : "down";
   const { tx, ty } = tileOf(pos.x, pos.y);
-  if (inBounds(tx, ty) && !isBlocked(map, tx, ty) && !footBlocked(map, pos.x, pos.y)) {
+  if (inBounds(tx, ty, map) && !isBlocked(map, tx, ty) && !footBlocked(map, pos.x, pos.y)) {
     // Keep the saved facing and any extra fields. Do not invent tx/ty on
     // an old blob that never stored them; Resume only needs x/y/facing.
     return { ...pos, x: pos.x, y: pos.y, facing };
@@ -1007,6 +1013,13 @@ export function cityMaps() {
       places: FLATLAND_PLACES,
       build: buildFlatlandWorld,
     },
+    {
+      id: LAKEPORT_INFO.id,
+      info: LAKEPORT_INFO,
+      signs: LAKEPORT_SIGNS,
+      places: LAKEPORT_PLACES,
+      build: buildLakeportWorld,
+    },
   ];
 }
 
@@ -1018,8 +1031,10 @@ export function buildActiveWorld(state) {
   const mapId = currentMapId(state);
   if (mapId === "ridgeview") return buildRidgeviewWorld(state);
   if (mapId === "flatland") return buildFlatlandWorld(state);
+  if (mapId === "lakeport") return buildLakeportWorld(state);
   if (mapId === ROAD_BRICK_RIDGEVIEW) return buildBrickRidgeRoadWorld(state);
   if (mapId === ROAD_RIDGEVIEW_FLATLAND) return buildRidgeFlatRoadWorld(state);
+  if (mapId === ROAD_FLATLAND_LAKEPORT) return buildFlatLakeRoadWorld(state);
   return buildWorld(state);
 }
 
@@ -1027,7 +1042,8 @@ export function buildActiveWorld(state) {
 export function homeSpawnFor(mapId) {
   if (mapId === "ridgeview") return ridgeviewHomeSpawn();
   if (mapId === "flatland") return flatlandHomeSpawn();
-  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND) {
+  if (mapId === "lakeport") return lakeportHomeSpawn();
+  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND || mapId === ROAD_FLATLAND_LAKEPORT) {
     return roadWestSpawn();
   }
   return homeSpawn();
@@ -1045,7 +1061,8 @@ export function placesFor(state) {
   const mapId = currentMapId(state);
   if (mapId === "ridgeview") return RIDGEVIEW_PLACES;
   if (mapId === "flatland") return FLATLAND_PLACES;
-  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND) {
+  if (mapId === "lakeport") return LAKEPORT_PLACES;
+  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND || mapId === ROAD_FLATLAND_LAKEPORT) {
     return buildActiveWorld(state).places;
   }
   return PLACES;
@@ -1058,12 +1075,31 @@ export function tileOf(px, py) {
   };
 }
 
-export function inBounds(tx, ty) {
-  return tx >= 0 && ty >= 0 && tx < COLS && ty < ROWS;
+/**
+ * Columns and rows of one built world. Older towns are COLS × ROWS.
+ * Lakeport is larger; pass the world so a tile past x=71 is not treated
+ * as off the map. With no world, the original 72×66 town is the answer
+ * (the pause map and the old tests call it that way).
+ */
+export function worldGridSize(world) {
+  const ground = world?.ground;
+  if (ground?.length && ground[0]?.length) {
+    return { cols: ground[0].length, rows: ground.length };
+  }
+  const blocked = world?.blocked;
+  if (blocked?.length && blocked[0]?.length) {
+    return { cols: blocked[0].length, rows: blocked.length };
+  }
+  return { cols: COLS, rows: ROWS };
+}
+
+export function inBounds(tx, ty, world) {
+  const { cols, rows } = worldGridSize(world);
+  return tx >= 0 && ty >= 0 && tx < cols && ty < rows;
 }
 
 export function isBlocked(world, tx, ty) {
-  if (!inBounds(tx, ty)) return true;
+  if (!inBounds(tx, ty, world)) return true;
   return world.blocked[ty][tx];
 }
 
@@ -1115,8 +1151,8 @@ export function lookupInteract(world, tx, ty, facing) {
   const [dx, dy] = DIR[facing] || DIR.down;
   const fx = tx + dx;
   const fy = ty + dy;
-  if (inBounds(fx, fy) && world.interact[fy][fx]) return world.interact[fy][fx];
-  if (inBounds(tx, ty) && world.interact[ty][tx]) return world.interact[ty][tx];
+  if (inBounds(fx, fy, world) && world.interact[fy][fx]) return world.interact[fy][fx];
+  if (inBounds(tx, ty, world) && world.interact[ty][tx]) return world.interact[ty][tx];
   return null;
 }
 
@@ -1153,8 +1189,11 @@ export function unreachableTiles(world, from) {
     }
   }
   const missing = [];
-  for (let ty = 0; ty < ROWS; ty += 1) {
-    for (let tx = 0; tx < COLS; tx += 1) {
+  // The world's own size, not the 72×66 constant. Lakeport is bigger.
+  // A loop that stopped at COLS would miss an island east of x=71.
+  const { cols, rows } = worldGridSize(world);
+  for (let ty = 0; ty < rows; ty += 1) {
+    for (let tx = 0; tx < cols; tx += 1) {
       if (isBlocked(world, tx, ty)) continue;
       if (!seen.has(`${tx},${ty}`)) missing.push({ tx, ty, code: world.ground[ty][tx] });
     }
@@ -1181,6 +1220,19 @@ export function canReach(world, from, to) {
   return false;
 }
 
-export function worldPixelSize() {
-  return { width: COLS * TILE, height: ROWS * TILE };
+export function worldPixelSize(world) {
+  const { cols, rows } = worldGridSize(world);
+  return { width: cols * TILE, height: rows * TILE };
+}
+
+/**
+ * How many full map canvases the walker keeps. The water blink is a
+ * second copy of the whole town. Lakeport is past 72×66, so a second
+ * copy is a large texture on a phone. One frame is enough there; the
+ * shimmer overlay still moves. Smaller towns keep both frames.
+ */
+export function mapFrameCount(world) {
+  const { cols, rows } = worldGridSize(world);
+  if (cols * rows > COLS * ROWS) return 1;
+  return 2;
 }

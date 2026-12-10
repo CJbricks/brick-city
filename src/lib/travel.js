@@ -4,9 +4,14 @@
  *
  * Brick City stays home until you finish both the Half and the Marathon.
  * Then the road to Ridgeview opens. Finishing all four Ridgeview premier
- * mountain races opens the road to Flatland. A city already listed in
+ * mountain races opens the road to Flatland. Finishing Flatland's three
+ * premier yards opens the road to Lakeport. A city already listed in
  * citiesReached opens its road too: that is a real arrival, or the
- * PASSPORT nick name. Those race flags stay untouched. The first trip is
+ * PASSPORT nick name. Those race flags stay untouched. Lakeport is a
+ * special case of that list: it sits before Flatland in CITIES, so
+ * arriving in Flatland expands the shelf through Lakeport without a
+ * visit. The road uses lakeportDiscovered, not a raw includes check.
+ * The first trip is
  * always a walkable road map with optional street-race challengers. After
  * you have arrived once (citiesReached), every town depot can fast-travel
  * you for a small energy cost.
@@ -15,6 +20,7 @@
  * can retune travel without reading activities.js or the map grids.
  */
 
+import { allFlatlandPremiersFinished } from "@/lib/backyard";
 import { citiesReached } from "@/lib/catalog";
 import { CITIES } from "@/lib/constants";
 
@@ -33,9 +39,10 @@ export const FAST_TRAVEL_NUTRITION = -4;
 /** Road map ids. These are overworlds, not CITIES entries. */
 export const ROAD_BRICK_RIDGEVIEW = "road-brick-ridgeview";
 export const ROAD_RIDGEVIEW_FLATLAND = "road-ridgeview-flatland";
+export const ROAD_FLATLAND_LAKEPORT = "road-flatland-lakeport";
 
 /** Towns that have a walkable map in this update. */
-export const BUILT_TRAVEL_CITIES = ["brick-city", "ridgeview", "flatland"];
+export const BUILT_TRAVEL_CITIES = ["brick-city", "ridgeview", "flatland", "lakeport"];
 
 /**
  * Road unlock: Half + Marathon both finished. Missing either keeps the
@@ -64,6 +71,29 @@ export function flatlandRoadOpen(state) {
     && Boolean(p.ridge200mFinished);
 }
 
+/**
+ * True once the runner has actually been to Lakeport, or a stamp names
+ * it without having reached Flatland (PASSPORT includes Summit Hollow,
+ * which is the full list). Arriving in Flatland also lists Lakeport,
+ * because of CITIES order. That is the shelf, not a visit.
+ */
+export function lakeportDiscovered(state) {
+  if (Boolean(state?.progress?.lakeportVisited)) return true;
+  const reached = citiesReached(state);
+  if (reached.includes("summit-hollow")) return true;
+  if (reached.includes("lakeport") && !reached.includes("flatland")) return true;
+  return false;
+}
+
+/**
+ * Road from Flatland. Premier yards, or a real discovery (walk, bus,
+ * or PASSPORT). Race flags stay false when only the list is set.
+ */
+export function lakeportRoadOpen(state) {
+  if (lakeportDiscovered(state)) return true;
+  return allFlatlandPremiersFinished(state);
+}
+
 /** Which overworld map the runner is standing on. */
 export function currentMapId(state) {
   const id = state?.mapId;
@@ -81,7 +111,12 @@ export function currentMapId(state) {
 export function depotDestinations(state) {
   const here = state?.city || "brick-city";
   const reached = citiesReached(state);
-  return BUILT_TRAVEL_CITIES.filter((id) => id !== here && reached.includes(id));
+  return BUILT_TRAVEL_CITIES.filter((id) => {
+    if (id === here) return false;
+    // Shelf expansion is not a visit. See lakeportDiscovered.
+    if (id === "lakeport") return lakeportDiscovered(state);
+    return reached.includes(id);
+  });
 }
 
 export function roadExitBlockedMessage(fromCity) {
@@ -91,6 +126,9 @@ export function roadExitBlockedMessage(fromCity) {
   if (fromCity === "ridgeview") {
     return "The road to Flatland opens after you finish all four Ridgeview premier trail races: 50K, 100K, 100 Mile, and 200 Mile.";
   }
+  if (fromCity === "flatland") {
+    return "The road to Lakeport opens after you finish Flatland's three premier yards: Big's Backyard, BPN Go One More, and Storm City Backyard.";
+  }
   return "That road is not open yet.";
 }
 
@@ -99,7 +137,8 @@ export function roadExitBlockedMessage(fromCity) {
  */
 export function cityGuideGreeting(cityId, state) {
   const reached = citiesReached(state);
-  if (reached.includes(cityId)) return null;
+  // Lakeport is handled below. The shelf lists it before you walk there.
+  if (cityId !== "lakeport" && reached.includes(cityId)) return null;
   if (cityId === "ridgeview") {
     return {
       speaker: "Dylan Broman",
@@ -117,6 +156,19 @@ export function cityGuideGreeting(cityId, state) {
         "Flatland. I'm Dark Mowdle. Last one standing is the only rule that matters here.",
         "Backyard ultras: 4.167 miles every hour on the bell. Keep going until you stop or miss a loop.",
         "Big's Backyard, BPN Go One More, and Storm City Backyard are the premier yards. There is a practice yard too.",
+      ],
+    };
+  }
+  if (cityId === "lakeport") {
+    // Shelf order lists Lakeport once you reach Flatland. The visit
+    // flag is the real "first time" check. See lakeportDiscovered.
+    if (state?.progress?.lakeportVisited) return null;
+    return {
+      speaker: "Willa Keene",
+      lines: [
+        "Welcome to Lakeport. I'm Willa Keene.",
+        "The river is north. Brass Street is the running shop. Banner Street is the finish.",
+        "Riverbend Oval has the usual races, plus the Lantern 10K, the Bay Half, the Lakefront Marathon, and the Banner Qualifier.",
       ],
     };
   }

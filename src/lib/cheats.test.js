@@ -25,6 +25,7 @@ import { SICKNESS_DURATION_DAYS, isSick } from "@/lib/sickness";
 import { applyEnterRoad, applyFastTravel } from "@/lib/travelActions";
 import {
   flatlandRoadOpen,
+  lakeportRoadOpen,
   ridgeviewRoadOpen,
   ROAD_BRICK_RIDGEVIEW,
 } from "@/lib/travel";
@@ -165,6 +166,7 @@ describe("applyCheatCode", () => {
 
     expect(ridgeviewRoadOpen(result.state)).toBe(true);
     expect(flatlandRoadOpen(result.state)).toBe(true);
+    expect(lakeportRoadOpen(result.state)).toBe(true);
     expect(isUnlocked(SHOES["nike-acg-summit"], result.state)).toBe(true);
 
     const menu = menuFor("depot", result.state);
@@ -174,7 +176,7 @@ describe("applyCheatCode", () => {
     const buses = menu.items
       .filter((row) => row.action?.type === "fast-travel")
       .map((row) => row.action.id);
-    expect(buses).toEqual(["ridgeview", "flatland"]);
+    expect(buses).toEqual(["ridgeview", "flatland", "lakeport"]);
 
     const walked = applyEnterRoad(result.state, ROAD_BRICK_RIDGEVIEW);
     expect(walked.ok).toBe(true);
@@ -185,7 +187,12 @@ describe("applyCheatCode", () => {
     expect(bus.state.city).toBe("flatland");
     expect(bus.state.mapId).toBe("flatland");
     expect(applyFastTravel(result.state, "summit-hollow").ok).toBe(false);
-    expect(applyFastTravel(result.state, "lakeport").ok).toBe(false);
+    const lakeBus = applyFastTravel(result.state, "lakeport");
+    expect(lakeBus.ok).toBe(true);
+    expect(lakeBus.state.city).toBe("lakeport");
+    expect(lakeBus.state.mapId).toBe("lakeport");
+    expect(lakeBus.state.progress.lakeportVisited).toBe(true);
+    expect(result.state.progress.lantern10kFinished).toBe(false);
 
     expect(result.message).toMatch(/Ridgeview/);
     expect(result.message).toMatch(/Flatland/);

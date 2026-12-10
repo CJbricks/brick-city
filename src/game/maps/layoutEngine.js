@@ -35,6 +35,7 @@ import {
   TRACK_ROWS,
   emptyGround,
   fillRect,
+  gridLimits,
   hRoad,
   ringTrees,
   vRoad,
@@ -64,8 +65,9 @@ export function orthoPoints(x0, y0, x1, y1) {
 }
 
 export function paintPoints(ground, points, code) {
+  const { cols, rows } = gridLimits(ground);
   for (const [x, y] of points) {
-    if (y >= 0 && y < MAP_ROWS && x >= 0 && x < MAP_COLS) ground[y][x] = code;
+    if (y >= 0 && y < rows && x >= 0 && x < cols) ground[y][x] = code;
   }
 }
 
@@ -74,12 +76,13 @@ export function paintPoints(ground, points, code) {
  * corners share full edges and the white lane border never cuts mid-lane.
  */
 export function stampTrackOval(ground, origin = DEFAULT_TRACK_ORIGIN) {
+  const { cols, rows } = gridLimits(ground);
   TRACK_ROWS.forEach((row, yy) => {
     [...row].forEach((ch, xx) => {
       if (ch === ".") return;
       const tx = origin.tx + xx;
       const ty = origin.ty + yy;
-      if (ty >= 0 && ty < MAP_ROWS && tx >= 0 && tx < MAP_COLS) {
+      if (ty >= 0 && ty < rows && tx >= 0 && tx < cols) {
         ground[ty][tx] = ch === "k" ? "k" : "i";
       }
     });
@@ -91,7 +94,11 @@ export function stampTrackOval(ground, origin = DEFAULT_TRACK_ORIGIN) {
  * sidewalks, then the track oval (so a booth sidewalk never eats a lane).
  */
 export function applyLayout(layout) {
-  const ground = emptyGround("g");
+  // cols/rows default to the original town so Ridgeview and Flatland
+  // stay 72×66. Lakeport sets both because a Back Bay grid needs more room.
+  const cols = layout.cols || MAP_COLS;
+  const rows = layout.rows || MAP_ROWS;
+  const ground = emptyGround("g", cols, rows);
   if (layout.ringTrees !== false) ringTrees(ground);
 
   for (const road of layout.roads || []) {
@@ -99,7 +106,8 @@ export function applyLayout(layout) {
   }
 
   for (const mark of layout.scatters || []) {
-    if (mark.ty >= 0 && mark.ty < MAP_ROWS && mark.tx >= 0 && mark.tx < MAP_COLS) {
+    const { cols: span, rows: depth } = gridLimits(ground);
+    if (mark.ty >= 0 && mark.ty < depth && mark.tx >= 0 && mark.tx < span) {
       ground[mark.ty][mark.tx] = mark.code;
     }
   }

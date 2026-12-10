@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { createNewGame, applyRun } from "@/lib/activities";
 import { shoeById } from "@/lib/catalog";
 import { deserialize, serialize } from "@/lib/save";
+import { lakeportRoadOpen } from "@/lib/travel";
 import { buildWorld, isBlocked, TILE } from "@/game/town";
 
 describe("save serialization", () => {
@@ -213,6 +214,28 @@ describe("save serialization", () => {
     const round = deserialize(serialize(finished));
     expect(round.progress.halfFinished).toBe(true);
     expect(round.progress.marathonFinished).toBe(true);
+  });
+
+  it("loads a v1 save that never heard of Lakeport", () => {
+    const legacy = createNewGame({ name: "Ada", gender: "female" });
+    const raw = JSON.parse(serialize(legacy));
+    delete raw.progress.lakeportVisited;
+    delete raw.progress.lakeportBib;
+    delete raw.progress.lantern10kFinished;
+    delete raw.progress.bayHalfFinished;
+    delete raw.progress.lakefrontMarathonFinished;
+    delete raw.progress.bannerQualifierFinished;
+    delete raw.progress.necklace5kFinished;
+    delete raw.progress.hillMileFinished;
+    const loaded = deserialize(JSON.stringify(raw));
+    expect(loaded.version).toBe(1);
+    expect(loaded.runner.name).toBe("ADA");
+    expect(loaded.progress.lakeportVisited).toBe(false);
+    expect(loaded.progress.lakeportBib).toBeNull();
+    expect(loaded.progress.lakefrontMarathonFinished).toBe(false);
+    expect(loaded.progress.halfFinished).toBe(false);
+    expect(lakeportRoadOpen(loaded)).toBe(false);
+    expect(loaded.coins).toBe(legacy.coins);
   });
 
   it("rejects junk instead of loading a half save", () => {

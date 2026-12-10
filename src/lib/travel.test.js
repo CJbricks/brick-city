@@ -10,9 +10,11 @@ import { createNewGame, arriveInCity, menuFor, perform } from "@/lib/activities"
 import {
   FAST_TRAVEL_ENERGY,
   ROAD_BRICK_RIDGEVIEW,
+  ROAD_FLATLAND_LAKEPORT,
   cityGuideGreeting,
   depotDestinations,
   flatlandRoadOpen,
+  lakeportRoadOpen,
   ridgeviewRoadOpen,
 } from "@/lib/travel";
 import { applyEnterRoad, applyArriveFromRoad, applyFastTravel } from "@/lib/travelActions";
@@ -86,9 +88,9 @@ describe("city travel", () => {
     expect(bus.state.energy).toBe(10 - FAST_TRAVEL_ENERGY);
   });
 
-  it("builds Ridgeview and Flatland in cityMaps with one welcome sign each", () => {
+  it("builds Ridgeview, Flatland, and Lakeport in cityMaps with one welcome sign each", () => {
     const maps = cityMaps();
-    expect(maps.map((m) => m.id)).toEqual(["brick-city", "ridgeview", "flatland"]);
+    expect(maps.map((m) => m.id)).toEqual(["brick-city", "ridgeview", "flatland", "lakeport"]);
     for (const entry of maps) {
       expect(entry.signs).toHaveLength(1);
       const world = entry.build(fresh());

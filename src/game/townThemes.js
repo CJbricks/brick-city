@@ -12,7 +12,10 @@
  * pixel positions stay the same as the shared footprints so warps and
  * collision do not move. Original pixels only — no real logos.
  *
- * See "Town themes and palettes" in docs/NOTES.md.
+ * Lakeport follows Tracksmith's live site (navy #0A1E32, brass #9A825C,
+ * cream) plus Oxford Pennant's felt pennants (navy #0A2240, cardinal,
+ * felt gold). Forest green is the New England lawn between those, not
+ * a copied mark. See "Lakeport" in docs/NOTES.md.
  */
 
 /** Bright brick-town lawn and warm wood / brick buildings. */
@@ -120,6 +123,76 @@ export const RIDGEVIEW_THEME = {
   churchSlate: "#3a4048",
 };
 
+/**
+ * Tracksmith heritage, with Oxford Pennant felt for banners and the
+ * finish. Navy, cream, burgundy, forest, muted brass. No electric accent.
+ */
+export const LAKEPORT_THEME = {
+  id: "lakeport",
+  label: "Lakeport",
+  // Deep common lawn. Cream tips instead of Brick City's lime.
+  grassA: "#1E4A38",
+  grassB: "#2A5C46",
+  grassBlade: "#0E2A20",
+  grassLit: "#F4E9D7",
+  grassShade: "#163828",
+  grassTip: "#F3EDE1",
+  deepGrassA: "#143628",
+  deepGrassB: "#0E281C",
+  deepBlade: "#081810",
+  deepLit: "#3A6A48",
+  deepShade: "#0C2018",
+  deepSeedA: "#F1E4B2",
+  deepSeedB: "#C4A574",
+  // Broad elms, not round candy trees and not conifers.
+  treeBands: ["#1A4030", "#0E2820", "#081810"],
+  treeHighlight: "#C4D4B0",
+  treeTrunk: "#3A2418",
+  treeTrunkLit: "#6B4428",
+  treeShape: "elm",
+  // Cream stone for the mall path and the plaza.
+  pebbleBase: "#E4D8C4",
+  pebbleEdge: "#8A7A64",
+  pebbleStones: ["#F3EDE1", "#C4B49A", "#F7F1E6"],
+  pebbleMoss: "#2A5C46",
+  infield: "#1E4A38",
+  infieldLit: "#3A6A48",
+  infieldShade: "#0E281C",
+  rockFill: ["#8A8178", "#6E665E", "#4A433C"],
+  rockLit: "#F3EDE1",
+  rockShade: "#3A342E",
+  buildingStyle: "lakeport",
+  // Tracksmith navy and brass. Oxford navy is the pennant field.
+  accentTeal: "#9A825C",
+  accentWhite: "#F3EDE1",
+  accentBlack: "#0A1E32",
+  navy: "#0A1E32",
+  brass: "#9A825C",
+  cream: "#F3EDE1",
+  ivory: "#F4F0E9",
+  burgundy: "#6B2E3C",
+  cardinal: "#922C48",
+  pennantNavy: "#0A2240",
+  feltGold: "#CFC393",
+  feltCream: "#F1E4B2",
+  brownstone: "#6E3B32",
+  brownstoneLit: "#8A4E42",
+  brownstoneShade: "#4A261E",
+  mortar: "#C4B5A4",
+  shopWood: "#1A1614",
+  shopWoodLit: "#3A3028",
+  water: "#16324A",
+  waterDeep: "#0A1E32",
+  waterLite: "#F3EDE1",
+  // Collegiate oval. Burgundy surface, cream lanes, brass curb.
+  trackSurface: "#7A3040",
+  trackSurfaceAlt: "#642836",
+  trackLane: "#F3EDE1",
+  trackLanes: true,
+  trailPaint: "pebble",
+  plazaPaint: "pebble",
+};
+
 /** Mild farm tint; buildings still use the Brick City drawers. */
 export const FLATLAND_THEME = {
   ...BRICK_CITY_THEME,
@@ -136,13 +209,16 @@ const THEMES = {
   "brick-city": BRICK_CITY_THEME,
   ridgeview: RIDGEVIEW_THEME,
   flatland: FLATLAND_THEME,
+  lakeport: LAKEPORT_THEME,
 };
 
 /**
  * Theme for a town or road map. Roads and unknown ids fall back to
- * Brick City so a missing entry never blanks the palette.
+ * Brick City so a missing entry never blanks the palette. The walk
+ * from Flatland already uses Lakeport's lawn so the city starts early.
  */
 export function themeFor(mapId) {
+  if (mapId === "road-flatland-lakeport") return LAKEPORT_THEME;
   if (mapId && THEMES[mapId]) return THEMES[mapId];
   return BRICK_CITY_THEME;
 }
