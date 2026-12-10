@@ -214,7 +214,7 @@ export const CITIES = {
       also: "kolache",
       coffee: 6,
       pastryCost: 7,
-      look: "A colorful bohemian bakery on a neighborhood corner.",
+      look: "A colorful bakery on the lively numbered street. String lights, a kolache tray, cinnamon in the window.",
       blurb: "Cinnamon rolls in the morning. Kolaches once the first tray is gone.",
     },
   },

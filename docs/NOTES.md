@@ -500,7 +500,7 @@ The same check covers every city that has a map. `cityMaps()` in `src/game/town.
 | Ridgeview | Yes (trail / mountain town) | 1 |
 | Lakeport | Yes (marathon / Back Bay town, bigger grid) | 1 |
 | Mesa Verde Flats | No | none |
-| Flatland | Yes (farm / backyard town) | 1 |
+| Flatland | Yes (backyard town, Austin-style grid, bigger than 72×66) | 1 |
 | Summit Hollow | No | none |
 
 Road maps between Brick City↔Ridgeview, Ridgeview↔Flatland, and Flatland↔Lakeport are separate overworlds (not city plaques). When a later town gets tiles, add it to `cityMaps()` with one welcome sign and take its name off `UNBUILT_CITIES`. Set `built: true` on that city in `CITIES`.
@@ -997,7 +997,7 @@ The names are original. They are not the real cafes they borrow a mood from, and
 | Ridgeview | Good Neighbor Roasting | A plant-filled warehouse, garage-door windows, a garden patio. | Garden crumb cake |
 | Lakeport | Inkline Coffee Bar | A small red-brick corner bar. Dark blue and green, chrome. The rosemary maple latte is the house pour. | Rosemary maple bar |
 | Mesa Verde Flats | Teal & Butter Bakeshop | Teal, coral, and mustard. Mid-century. | Lemon meringue croissant (the case also has kouign-amann) |
-| Flatland | Captain's 43rd Bakery | A colorful bohemian neighborhood bakery. | Cinnamon roll (kolaches once the first tray is gone) |
+| Flatland | Captain's 43rd Bakery | A colorful bakery on the lively numbered street. String lights, a kolache tray. | Cinnamon roll (kolaches once the first tray is gone) |
 | Summit Hollow | Old Post Books & Coffee | A bookstore cafe in an old post office. Oak shelves, a stained-glass nook. | Window nook bun |
 
 Inkline's counter has a joke: get the logo tattooed and the drip is free for life. Nobody has sat for it.
@@ -1133,7 +1133,7 @@ Finish **all four** Ridgeview premiers. Same walk-first road (`road-ridgeview-fl
 
 ### Flatland backyard ultras
 
-Practice yard + three premier yards. Format: **4.167 miles** every hour (`BACKYARD_LOOP_MILES`). Menu loop: continue or stop. Fatigue rises each loop; fail chance rises with fatigue. Reward scales with loops; last one standing wins premiers.
+Practice yard + three premier yards. Format: **4.167 miles** every hour (`BACKYARD_LOOP_MILES`). Menu loop: continue or stop. Fatigue rises each loop; fail chance rises with fatigue. Reward scales with loops; last one standing wins premiers. The mat is the bell corral on the west hill loop. The street plan around it is in **Flatland** below.
 
 | Event | Energy | Field loops | Gate |
 |---|---|---|---|
@@ -1199,7 +1199,7 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 |---|---|
 | Brick City | Baseline grid in `town.js` — double-tile streets, plaza, track oval east of the booth, mountain switchbacks north |
 | Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale), track booth marked with a TRACK board and Lane Holt |
-| Flatland | One big country crossroads, small NW building cluster, long farm roads, open field patches in the quadrants, practice yard on an east spur |
+| Flatland | Austin-style numbered grid, bigger than 72×66. See **Flatland** below |
 | Lakeport | Back Bay grid, bigger than 72×66. See **Lakeport** below |
 | Mesa Verde / Summit Hollow | Still unbuilt |
 
@@ -1257,7 +1257,7 @@ Each overworld can look different without sharing one door grid. `src/game/townT
 |---|---|---|---|
 | Brick City | Bright lawn green | Round canopy | Original brick / wood drawers |
 | Ridgeview | Cool alpine green + golden meadow patches | Tall conifers (spruce / pine) | Chamonix chalets (slate roof, cream plaster, dark wood) and Auburn Gold Rush false-front shops |
-| Flatland | Slightly warmer farm lawn | Round (same drawers as Brick City for now) | Brick City drawers |
+| Flatland | Live-oak lawn, limestone tips | Broad live oaks | Limestone and timber. See **Flatland** |
 | Lakeport | Forest lawn, cream tips | Broad elms | Brownstone kit. See **Lakeport** |
 
 `renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
@@ -1276,7 +1276,7 @@ A few props were stray paint and are gone. Nothing was added to the save.
 
 Those landmarks were solid, and they sat on ordinary lawn (`g`). Lawn is not a path. The walkable letters are roads (`r`), sidewalks (`s`), dirt (`d` / `x`), the track (`k` / `i`), and tall grass (`h`). The tiles stay blocked the same way the rest of the lawn is, so deleting the picture does not open a hole through the grass and does not trap someone who was on the sidewalk beside the slab. An old `brick-city-save-v1` file does not store props. `safePlayerPosition` still nudges a pixel that lands in a wall.
 
-Flatland was not edited. It still has its own `kiln-stack` (a red block on grass above a road, same drawer, no kiln place). Its dirt plaza also still runs through `dirtStyle`: the whole rect sits inside Brick City's cobble box, so that plaza is cobblestone. That is uniform, not Ridgeview's stray corner, so it was left alone.
+Flatland's old kiln block went away with the rebuild. It was a red rectangle on grass, with no door. The new town does not use that prop. Flatland dirt is the limestone path (`trailPaint: "pebble"`), not Brick City's cobble box.
 
 Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.
 
@@ -1343,3 +1343,64 @@ People do not wander. Adding a wander loop would move collision every frame and 
 10. Run `npm test`, `npm run lint`, and `npm run build`. The layout tests walk every door from home. If a sidewalk cuts a road, or a tip dies in grass, those tests fail on purpose.
 
 Mesa Verde Flats is the next name in the chain after Lakeport. It does not have tiles yet.
+
+## Flatland
+
+Flatland is still the backyard-ultra town. The chain did not move: Brick City, then Ridgeview, then Flatland, then Lakeport. Dark Mowdle is still the guide. Remy Noct is still the town challenger. The premier yards are still Big's Backyard, BPN Go One More, and Storm City Backyard, in that order, and finishing all three is still what opens the road to Lakeport. The practice yard is still on the board. The save key is still `brick-city-save-v1`.
+
+What changed is the map. The old town was one country crossroads and a small cluster of buildings. This one is a simplified Austin: a numbered downtown, a lake, a park, and a hill-country trail with the bell corral on the west edge.
+
+### Design sheet
+
+Three references, looked at while the colors were chosen. No logos, no copied photos, no brand names on buildings.
+
+**Rappid** (https://www.rappid.run) is the shop layer. The live page is near-black and white: primary `#010101`, paper `#ffffff` / `#f5f5f5`, warm gray borders `#deded9`, and a sharp red `#dc2626` on the small alert and sale styles. Product colors on the collection page include black, red, navy, wood, and dark green. Flatland uses the black and the red. It does not copy the wordmark.
+
+**The Loop** (https://thelooprunning.com) is the running-shop feeling. The store page is black (`#18181b`, `#000000`), white, light gray (`#e2e2e2`), with coral and red (`#df5641`, `#f70427`) and a wood tan (`#c88d62`). Two Austin shops, a footwear wall, a gift wall, "Meet Me at The Loop." Oak Circuit is that kind of room: black painted wood, a limestone pier, one red lamp, white letters. The name is not The Loop. The menu is still the Run Store, so Flatland's shelf rows show up there and wear `NEW` when Flatland is the furthest town you have reached.
+
+**Austin, on top of those.** Limestone `#E7D7B8`, pink granite `#C98986`, live oak `#1E3D28` / `#3E6B45`, sunset `#E25B2A` (Rappid's red pulled toward Texas), lake `#1E6A8A`. The lawn tips are limestone, not Brick City's lime.
+
+**Limestone Hall** is the grocery, in the Central Market role: a stone-and-timber market hall, a covered entry, produce crates in the windows, a courtyard with tables, string lights on the sidewalk. No H-E-B mark and no Central Market name. The buttons are still meal, snack, gel, and BPN gel. The intro is the flavor: fresh tortillas, a smoked brisket counter, Hatch chile season.
+
+### Districts
+
+The grid is **100 by 116** tiles, north at the top. Original street names:
+
+| District | What you walk |
+|---|---|
+| Campus | Tower Lawn, north of Eleventh |
+| Dome | Pink granite capitol, a path around the grounds, steps on Granite Avenue |
+| Downtown | Eleventh, Tenth, Eighth, Sixth, Fourth, Second. Cross streets Shoal, Pecan, Granite, Rio, Lamp |
+| Sixth | The lively block: Clay Oven, The Night Whistle, the food carts, Captain's 43rd Bakery |
+| Lake | Water south of Second, a trail on each bank, three road bridges and a footbridge. The Granite bridge is the bat bridge |
+| South | Spring Lawn (pool and dirt loop), Barton street, Oak Circuit and Live Oak Books, Shoal Oval |
+| Hills | West road loop, a dirt trail loop, West Rim overlook, and the bell corral |
+
+Granite Avenue is the Congress Avenue role: it does not turn, and it ends at the dome. Sixth is the 6th Street role. Spring Lawn is the Zilker role. The hills are the Greenbelt / Bell Buckle role: woods, a trail loop, a road loop, then the corral (chute, tents, bell).
+
+Every shared town menu is here: inn, Limestone Hall, gym, Oak Circuit, clinic, Captain's, depot, Spring Lawn, Shoal Oval (5K, 10K, half, marathon), Greenbelt gate, activity board, bell corral, and the run club. Extra mats: taco, two carts, the venue, the bookstore, the kettle, the dome, the tower, the rim, the pool, the bat bridge.
+
+People stand on grass beside the paths. They do not stand in the middle of a one-tile sidewalk.
+
+### Doors, windows, and the sidewalk
+
+`flatlandOpenings` in `src/game/flatlandArt.js` is the list of door and window rectangles. The door fills the entrance tile and sits flush on the street edge, which is the tile the mat is next to. Windows share a column and a floor, skip the door tile, and stay off the roof row. Landmarks use `landmarkOpenings` the same way. `auditFlatlandFaces` fails the test if a door floats, a window overlaps the door, or a column is not plumb. Night glow in `lighting.js` reads those same rects when the building has `face: "flatland"`.
+
+Sidewalks run on both sides of the downtown streets and stop where a cross street is, so the asphalt itself is the crossing. A limestone bar is painted on top of that asphalt in `drawFlatlandScenery`. The ground letter stays `r`, which is why the plain-gray road test still passes. The hill road's sidewalk only gaps at Eighth, Fourth, and the south road, because those are the streets that actually meet it.
+
+`networkProblems` in `layoutEngine.js` flags a road, sidewalk, or trail tip that does not end on a destination, and a two-lane street cap that does not meet a cross street, a trail, the oval, or a destination. A sidewalk beside the street does not count as "meeting" it. Flatland's test expects an empty list.
+
+### Old saves
+
+Version stays **`brick-city-save-v1`**. Flatland's streets moved, so a saved pixel that is now a wall (the old inn tile is grass) wakes at the new inn. A pixel that is still walkable stays put, facing included. `safePlayerPosition` in `town.js` is that branch. Other towns still nudge to the nearest open tile. Premier flags are the same fields as before.
+
+### How this map was built (beginner)
+
+1. The layout file is data: roads, then sidewalks, then buildings and people. `applyLayout` stamps it onto grass. Later stamps paint over earlier ones, which is why the lake is first and the bridges are roads painted after it.
+2. A sidewalk tile between two road tiles fails `roadInterruptions`. That is why sidewalks stop at the cross street instead of crossing it with the letter `s`.
+3. A sidewalk with only one pavement neighbor fails `sidewalkStubs`, unless it is a door mat or the city sign. Door mats are allowed to be the end of a walk because the door is the destination.
+4. Buildings use the shared sizes in `buildingKit.js` (the inn is 7 by 5, the gym is 7 by 7, and so on). The mat is one step outside the door tile, on sidewalk or dirt, never on asphalt.
+5. `canReach` walks from the inn to every place. If you wall a sidewalk with a person or a landmark, that test fails.
+6. The phone keeps one map texture when the town is bigger than 72 by 66 (`mapFrameCount`). NPCs already set `cullable`, so people off screen are not drawn. Both sides of this grid stay under 4096 pixels.
+
+Read `src/game/maps/layouts/flatlandLayout.js` next to this section if you want to move a street. Change a number, then run the Flatland test. The test is the picture's proof.

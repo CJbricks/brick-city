@@ -49,8 +49,8 @@ export const TRACK_ROWS = [
 export const DEFAULT_TRACK_ORIGIN = { tx: 27, ty: 11 };
 
 /**
- * How wide and tall this grid actually is. Brick City, Ridgeview, and
- * Flatland stay MAP_COLS × MAP_ROWS. Lakeport passes a bigger pair into
+ * How wide and tall this grid actually is. Brick City and Ridgeview stay
+ * MAP_COLS × MAP_ROWS. Lakeport and Flatland pass a bigger pair into
  * emptyGround, and the painters have to follow THAT array — clipping to
  * the old constants would leave the east of a bigger town as blank grass.
  */

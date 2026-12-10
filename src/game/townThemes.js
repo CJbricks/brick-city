@@ -5,8 +5,8 @@
  * Brick City keeps the bright lawn / round-tree look painted in art.js
  * since the start. Ridgeview is a mountain town (Chamonix + Auburn
  * mood): alpine greens, golden meadow, conifers, slate roofs, cream
- * chalets, and Gold Rush false-front shops. Flatland stays closer to
- * Brick City for now, with a slightly warmer farm lawn.
+ * chalets, and Gold Rush false-front shops. Flatland is the Austin yard
+ * town: live oaks, limestone, and pink granite. See FLATLAND_THEME.
  *
  * art.js reads themeFor(mapId) once per renderWorld pass. Building door
  * pixel positions stay the same as the shared footprints so warps and
@@ -16,6 +16,11 @@
  * cream) plus Oxford Pennant's felt pennants (navy #0A2240, cardinal,
  * felt gold). Forest green is the New England lawn between those, not
  * a copied mark. See "Lakeport" in docs/NOTES.md.
+ *
+ * Flatland follows Rappid's black / white / red shop page and The Loop's
+ * Austin store (black, white, coral, a little wood), then limestone,
+ * pink granite, live oak, sunset, and lake blue. See "Flatland" in
+ * docs/NOTES.md. No logos.
  */
 
 /** Bright brick-town lawn and warm wood / brick buildings. */
@@ -193,16 +198,79 @@ export const LAKEPORT_THEME = {
   plazaPaint: "pebble",
 };
 
-/** Mild farm tint; buildings still use the Brick City drawers. */
+/**
+ * Austin yard town. Rappid is the black/white/red shop layer
+ * (#010101, #ffffff, #dc2626). The Loop adds charcoal, coral, and wood.
+ * Limestone, pink granite, live oak, sunset, and lake blue are the city.
+ * Nothing here is a copied logo. See docs/NOTES.md.
+ */
 export const FLATLAND_THEME = {
-  ...BRICK_CITY_THEME,
   id: "flatland",
   label: "Flatland",
-  grassA: "#5aaa3e",
-  grassB: "#6ab84a",
-  deepGrassA: "#246828",
-  deepGrassB: "#1a501c",
-  buildingStyle: "brick-city",
+  // Live-oak lawn. Limestone tips, not Brick City's lime.
+  grassA: "#3E6B45",
+  grassB: "#4E7C52",
+  grassBlade: "#1A3320",
+  grassLit: "#E7D7B8",
+  grassShade: "#2A4A30",
+  grassTip: "#F3E6D0",
+  deepGrassA: "#1E3D28",
+  deepGrassB: "#14281A",
+  deepBlade: "#0C1A10",
+  deepLit: "#3E6B45",
+  deepShade: "#122016",
+  deepSeedA: "#E7D7B8",
+  deepSeedB: "#E25B2A",
+  // Broad live oaks. Darker and wider than Brick City's round trees.
+  treeBands: ["#2A5A34", "#1A3A24", "#0E2416"],
+  treeHighlight: "#C5D6A8",
+  treeTrunk: "#5C4030",
+  treeTrunkLit: "#A07850",
+  treeShape: "liveoak",
+  // Limestone paths.
+  pebbleBase: "#E4D5BC",
+  pebbleEdge: "#8A7A64",
+  pebbleStones: ["#F3E6D0", "#C4B49A", "#EFE4D2"],
+  pebbleMoss: "#3E6B45",
+  infield: "#2F6A38",
+  infieldLit: "#6B8F55",
+  infieldShade: "#1E3D28",
+  // Pink granite, not gray brick.
+  rockFill: ["#C98986", "#A86B68", "#7A4E4C"],
+  rockLit: "#F0D2CC",
+  rockShade: "#5C3836",
+  buildingStyle: "flatland",
+  // Rappid near-black and red, pulled toward a Texas sunset.
+  accentTeal: "#E25B2A",
+  accentWhite: "#F7F4EE",
+  accentBlack: "#121416",
+  ink: "#121416",
+  paper: "#F7F4EE",
+  limestone: "#E7D7B8",
+  limestoneLit: "#F3E6D0",
+  limestoneShade: "#B7A48A",
+  granite: "#C98986",
+  graniteLit: "#E7C2BC",
+  graniteShade: "#8A5552",
+  timber: "#6B4A32",
+  timberLit: "#A07850",
+  timberShade: "#3E2A1C",
+  sunset: "#E25B2A",
+  sunsetDeep: "#B8431C",
+  loopRed: "#DC2626",
+  coral: "#DF5641",
+  wood: "#C88D62",
+  lake: "#1E6A8A",
+  lakeDeep: "#143E58",
+  lakeLite: "#D5E8F0",
+  water: "#1E6A8A",
+  waterDeep: "#143E58",
+  waterLite: "#D5E8F0",
+  sidewalk: "#E4D5BC",
+  trackSurface: "#C4512C",
+  trackSurfaceAlt: "#A33E24",
+  trailPaint: "pebble",
+  plazaPaint: "pebble",
 };
 
 const THEMES = {

@@ -169,9 +169,13 @@ describe("per-town layouts", () => {
     expect(ridgeDiff.length).toBeGreaterThan(3);
     expect(flatDiff.length).toBeGreaterThan(3);
     expect(`${ridgeHome.tx},${ridgeHome.ty}`).not.toBe(`${brickHome.tx},${brickHome.ty}`);
-    // Flatland keeps a crossroads feel: long country asphalt near mid-map.
-    expect(maps.flatland.ground[30].includes("r")).toBe(true);
-    expect(maps.flatland.ground.some((row, y) => y > 40 && row[32] === "r")).toBe(true);
+    expect(`${flatHome.tx},${flatHome.ty}`).not.toBe(`${brickHome.tx},${brickHome.ty}`);
+    // Flatland is the Austin grid: a long numbered street, Granite Avenue
+    // running north-south, and the lake on the south edge of downtown.
+    expect(maps.flatland.ground[0].length).toBeGreaterThan(72);
+    expect(maps.flatland.ground[50].filter((cell) => cell === "r").length).toBeGreaterThan(40);
+    expect(maps.flatland.ground.some((row) => row.includes("w"))).toBe(true);
+    expect(maps.flatland.ground.some((row) => row[58] === "r")).toBe(true);
   });
 
   it("stamps no crosswalk or hash markings on asphalt in any town", () => {

@@ -154,8 +154,8 @@ export function cityGuideGreeting(cityId, state) {
       speaker: "Dark Mowdle",
       lines: [
         "Flatland. I'm Dark Mowdle. Last one standing is the only rule that matters here.",
-        "Backyard ultras: 4.167 miles every hour on the bell. Keep going until you stop or miss a loop.",
-        "Big's Backyard, BPN Go One More, and Storm City Backyard are the premier yards. There is a practice yard too.",
+        "The bell corral is in the hills to the west. 4.167 miles every hour. Keep going until you stop or miss a loop.",
+        "Big's Backyard, BPN Go One More, and Storm City Backyard are the premier yards. Granite Avenue runs north to the dome. The lake is south.",
       ],
     };
   }

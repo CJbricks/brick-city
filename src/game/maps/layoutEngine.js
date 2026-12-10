@@ -94,8 +94,8 @@ export function stampTrackOval(ground, origin = DEFAULT_TRACK_ORIGIN) {
  * sidewalks, then the track oval (so a booth sidewalk never eats a lane).
  */
 export function applyLayout(layout) {
-  // cols/rows default to the original town so Ridgeview and Flatland
-  // stay 72×66. Lakeport sets both because a Back Bay grid needs more room.
+  // cols/rows default to the original town so Ridgeview stays 72×66.
+  // Lakeport and Flatland set both because their grids are bigger.
   const cols = layout.cols || MAP_COLS;
   const rows = layout.rows || MAP_ROWS;
   const ground = emptyGround("g", cols, rows);
@@ -196,17 +196,105 @@ export function sidewalkStubs(ground, matKeys = new Set()) {
   return stubs;
 }
 
+const PAVEMENT = new Set(["r", "x", "s", "d", "k", "i"]);
+
 /**
- * Asphalt tiles whose orthogonal road-run is broken by a non-road tile
- * that is not a legitimate junction neighbor (sidewalk crossing is OK if
- * the road continues on the far side — we flag hard interruptions where
- * the only link between two "r" tiles is a grass/tree gap, or a sidewalk
- * that replaced the road cell itself).
+ * Road, sidewalk, and trail tiles that stop without reaching a destination.
  *
- * Simpler check used by tests: an "r" tile is interrupted when it has
- * exactly one "r"/"x" neighbor along a line that used to be a street,
- * and a sidewalk sits where the second road neighbor should be while the
- * far side has another "r". That is the stampCoreTown cut-road bug.
+ * A one-neighbor tile is a tip. Mats and doors are destinations, so a
+ * path that ends on a porch is allowed. A two-lane street does not look
+ * like a tip: each end tile still touches its partner lane. Those ends
+ * are caps. A cap is fine when the next tiles inward meet a cross street
+ * (a road outside the two-lane bundle), a trail, the oval, or a
+ * destination. A sidewalk running beside the street does not count.
+ * Every street already has one, and that would hide a spur.
+ *
+ * `destinationKeys` is a set of "x,y" strings (places, doors, mats).
+ */
+export function networkProblems(ground, destinationKeys = new Set()) {
+  const problems = [];
+  const rows = ground.length;
+  const cols = ground[0].length;
+  const at = (x, y) => (y >= 0 && y < rows && x >= 0 && x < cols ? ground[y][x] : "");
+  const isDest = (x, y) => destinationKeys.has(`${x},${y}`);
+  const nearDest = (x, y) => (
+    isDest(x, y)
+    || [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => isDest(x + dx, y + dy))
+  );
+  const road = (x, y) => at(x, y) === "r";
+
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      const code = at(x, y);
+      if (code !== "r" && code !== "s" && code !== "x") continue;
+      let neighbors = 0;
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const other = at(x + dx, y + dy);
+        if (code === "r") {
+          if (other === "r") neighbors += 1;
+        } else if (PAVEMENT.has(other)) neighbors += 1;
+      }
+      if (neighbors >= 2 || nearDest(x, y)) continue;
+      problems.push({ kind: "tip", code, tx: x, ty: y });
+    }
+  }
+
+  // partner is south or east so each pair is visited once, from its
+  // north or west tile. inward points back into the street.
+  const caps = [
+    { pdx: 0, pdy: 1, idx: 1, idy: 0, axis: "h" },
+    { pdx: 0, pdy: 1, idx: -1, idy: 0, axis: "h" },
+    { pdx: 1, pdy: 0, idx: 0, idy: 1, axis: "v" },
+    { pdx: 1, pdy: 0, idx: 0, idy: -1, axis: "v" },
+  ];
+  const seen = new Set();
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      if (!road(x, y)) continue;
+      for (const dir of caps) {
+        const px = x + dir.pdx;
+        const py = y + dir.pdy;
+        if (!road(px, py)) continue;
+        const fx = x - dir.idx;
+        const fy = y - dir.idy;
+        const fx2 = px - dir.idx;
+        const fy2 = py - dir.idy;
+        if (road(fx, fy) || road(fx2, fy2)) continue;
+        const ix = x + dir.idx;
+        const iy = y + dir.idy;
+        const ix2 = px + dir.idx;
+        const iy2 = py + dir.idy;
+        if (!road(ix, iy) || !road(ix2, iy2)) continue;
+        const key = `${x},${y},${dir.idx},${dir.idy}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const inward = [{ x: ix, y: iy }, { x: ix2, y: iy2 }];
+        const ends = [{ x, y }, { x: px, y: py }];
+        const bundleY = new Set([y, py]);
+        const bundleX = new Set([x, px]);
+        let cross = false;
+        for (const tile of inward) {
+          if (dir.axis === "h") {
+            if (!bundleY.has(tile.y - 1) && road(tile.x, tile.y - 1)) cross = true;
+            if (!bundleY.has(tile.y + 1) && road(tile.x, tile.y + 1)) cross = true;
+          } else if (!bundleX.has(tile.x - 1) && road(tile.x - 1, tile.y)) cross = true;
+          else if (!bundleX.has(tile.x + 1) && road(tile.x + 1, tile.y)) cross = true;
+        }
+        if (cross) continue;
+        const forwardIsPath = ["x", "d", "k"].includes(at(fx, fy)) || ["x", "d", "k"].includes(at(fx2, fy2));
+        if (forwardIsPath) continue;
+        if (ends.concat(inward).some((tile) => nearDest(tile.x, tile.y))) continue;
+        problems.push({ kind: "cap", code: "r", tx: x, ty: y, axis: dir.axis });
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * Asphalt tiles whose orthogonal road-run is broken by a sidewalk.
+ * An "s" between two "r" tiles is the old cut-road seam. Dirt trails
+ * may touch a sidewalk without that bug.
  */
 export function roadInterruptions(ground) {
   // Only asphalt ("r") counts. Dirt trails ("x") may share a cell with a

@@ -706,12 +706,14 @@ describe("town road networks", () => {
     expect(canReach(world, { tx: home.tx, ty: home.ty }, { tx: 64, ty: 28 })).toBe(true);
   });
 
-  it("extends Flatland asphalt along the crossroads to the farm yard", () => {
+  it("connects Flatland's hill corral to the downtown grid", () => {
     const world = buildFlatlandWorld();
-    // No leftover megagrid strip down the west tree line.
-    expect(world.ground[50][10]).not.toBe("r");
-    // Country crossroads + yard spur stay connected.
-    expect(world.ground[30][50]).toBe("r");
+    // Woods stay west of the hill road. That road is the spine, not a
+    // leftover strip across the whole map.
+    expect(world.ground[50][2]).not.toBe("r");
+    expect(world.ground[50][8]).toBe("r");
+    // Sixth meets Granite Avenue in the numbered grid.
+    expect(world.ground[50][58]).toBe("r");
     const home = world.places.find((place) => place.id === "home");
     const yard = world.places.find((place) => place.id === "yard");
     expect(canReach(world, { tx: home.tx, ty: home.ty }, yard)).toBe(true);

@@ -1,12 +1,12 @@
 /**
  * flatland.js
- * Flatland town map — farm / backyard ultra town at TOWN_MAP size.
+ * Flatland town map. The street grid lives in layouts/flatlandLayout.js.
+ * This file only turns that data into a world the walker can build.
  *
- * Layout lives in layouts/flatlandLayout.js (country crossroads, small
- * building cluster, long farm roads, field patches, practice yard).
- * This file only assembles that data into a walkable world.
+ * The inn mat is the spawn. An old save whose tile is now a wall is
+ * moved here on load. See safePlayerPosition in town.js.
  *
- * See "Town layouts" in docs/NOTES.md.
+ * See "Flatland" in docs/NOTES.md.
  */
 
 import { CITIES } from "@/lib/constants";
@@ -50,6 +50,7 @@ export function buildFlatlandWorld() {
   });
 }
 
+/** Inn mat on Tenth, facing the door. */
 export function flatlandHomeSpawn() {
-  return spawnAt(5, 9, "up");
+  return spawnAt(37, 25, "up");
 }
