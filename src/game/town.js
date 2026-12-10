@@ -13,6 +13,18 @@
  * not a tile, so an old save has to be doubled on load (see save.js)
  * or the runner spawns halfway into the next tile and often in a wall.
  *
+ * Map size: COLS×ROWS is the standard town footprint (~2× the older
+ * 48×46 area). Future towns should use the same TOWN_MAP_* size so
+ * camera bounds, collision, and tests stay comparable. Existing
+ * buildings and doors keep their old tile coordinates; new streets
+ * and landmarks fill the east and south expansion. An old save whose
+ * pixel position lands in a wall is nudged to the nearest walkable tile
+ * (see safePlayerPosition). Brick City roads are hand-authored here
+ * (dense downtown grid). Ridgeview / Flatland each have their own
+ * layout in maps/layouts — see docs/NOTES.md "Town layouts".
+ * Street asphalt is always the letter "r": plain gray paint in art.js,
+ * with no crosswalk / zebra / hash ground code (see "Plain gray roads").
+ *
  * The town has one welcome sign. It names the city and the motto, and
  * it stands on the sidewalk beside the Home mat (where you start).
  * Building name boards (HOME, GROCERY, and the rest) are painted in
@@ -36,12 +48,18 @@
  * art.js paints those squares as gold mats. It does not keep a second
  * list of coordinates, so the mat cannot drift off the button again.
  *
- * cityMaps() is the list of overworlds that actually exist. Brick City
- * is the only one. Ridgeview, Lakeport, Mesa Verde Flats, Flatland, and
- * Summit Hollow are names in the design. They are in UNBUILT_CITIES and
- * have no tiles. Each of those records still names a PT clinic and a
- * coffee shop, so a later map has a place to put both doors. Summit
- * Hollow's clinic and its coffee shop are the expensive ones.
+ * The activity board is a kiosk in the town square, east of the fountain
+ * and clear of Coach Bram. The post is solid. The tile south of it is
+ * the gold mat. Pressing A there opens the neighborhood runs. The board
+ * is not a fast-travel pin, and it is not stored in the save. An old
+ * brick-city-save-v1 file rebuilds this map the same way it rebuilds
+ * the welcome sign.
+ *
+ * cityMaps() is the list of overworlds that actually exist. Brick City,
+ * Ridgeview, and Flatland are built. Lakeport, Mesa Verde Flats, and
+ * Summit Hollow stay in UNBUILT_CITIES. Road maps between towns are
+ * separate overworlds (see src/game/maps/roads.js) and are not city
+ * plaques — they are not in cityMaps().
  *
  * The park trail keeps the pond loop and then winds south through tall
  * grass. The mountain trail keeps the gate at x=30 and then winds east
@@ -50,15 +68,33 @@
  */
 
 import { CITIES, CITY_INFO } from "@/lib/constants";
+import { RUN_CLUB_NAME } from "@/lib/runclub";
 import { isMountainOpen } from "@/lib/unlocks";
+import { currentMapId } from "@/lib/travel";
+import { buildRidgeviewWorld, ridgeviewHomeSpawn, RIDGEVIEW_INFO, RIDGEVIEW_PLACES, RIDGEVIEW_SIGNS } from "@/game/maps/ridgeview";
+import { buildFlatlandWorld, flatlandHomeSpawn, FLATLAND_INFO, FLATLAND_PLACES, FLATLAND_SIGNS } from "@/game/maps/flatland";
+import {
+  buildBrickRidgeRoadWorld,
+  buildRidgeFlatRoadWorld,
+  roadWestSpawn,
+  roadEastSpawn,
+} from "@/game/maps/roads";
+import { ROAD_BRICK_RIDGEVIEW, ROAD_RIDGEVIEW_FLATLAND } from "@/lib/travel";
+import { DEFAULT_TRACK_ORIGIN, TRACK_ROWS as SHARED_TRACK_ROWS } from "@/game/maps/shared";
 
 export { CITY_INFO };
 
 export const TILE = 32;
-// Wider and taller than the old 36×30 town so the two trails have room
-// to branch. The buildings, roads, and doors stay on their old tiles.
-export const COLS = 48;
-export const ROWS = 46;
+/**
+ * Standard town grid for Brick City and for future built towns.
+ * Old footprint was 48×46 (2208 tiles). 72×66 is 4752 tiles (~2.15×).
+ * Buildings and doors keep their original coordinates; new content
+ * lives in the extra columns and rows.
+ */
+export const TOWN_MAP_COLS = 72;
+export const TOWN_MAP_ROWS = 66;
+export const COLS = TOWN_MAP_COLS;
+export const ROWS = TOWN_MAP_ROWS;
 
 export const DIR = {
   down: [0, 1],
@@ -113,18 +149,10 @@ export function signCopy(info = CITY_INFO) {
  * "k", including the corners. A corner that only touched on the diagonal
  * drew as its own white-bordered square and the feet could not cross it.
  */
-export const TRACK_ORIGIN = { tx: 27, ty: 11 };
+export const TRACK_ORIGIN = DEFAULT_TRACK_ORIGIN;
 
-export const TRACK_ROWS = [
-  ".kkkkk.",
-  "kkiiikk",
-  "kiiiiik",
-  "kiiiiik",
-  "kiiiiik",
-  "kiiiiik",
-  "kkiiikk",
-  ".kkkkk.",
-];
+/** Same oval pattern shared.js exports so every town matches. */
+export const TRACK_ROWS = SHARED_TRACK_ROWS;
 
 /**
  * Opening from the sidewalk (x = 26) onto the west lane (x = 27).
@@ -158,6 +186,19 @@ export const TRACK_SIGN_TILES = [
   { id: "track", tx: 28, ty: 9 },
 ];
 
+/**
+ * Neighborhood activity board in the plaza. The fountain occupies
+ * (17–18, 14–15). Coach Bram stands on (15, 13). This post is east of
+ * both, on open dirt, so the roads around the square stay open.
+ * The kiosk tile is solid (you do not walk through the post). The mat
+ * is the walkable gold square you stand on to press A.
+ */
+export const ACTIVITY_BOARD = {
+  id: "activity",
+  kiosk: { tx: 20, ty: 13 },
+  mat: { tx: 20, ty: 14 },
+};
+
 export function trackLaneTiles() {
   const tiles = [];
   TRACK_ROWS.forEach((row, yy) => {
@@ -177,8 +218,59 @@ export const PLACES = [
   { id: "track", name: "Local Track", tx: 26, ty: 12, facing: "right" },
   { id: "mountain", name: "Mountain Gate", tx: 30, ty: 8, facing: "up", lock: "mountain" },
   { id: "depot", name: "World Depot", tx: 19, ty: 17, facing: "up" },
+  // East road exit toward Ridgeview (after Half + Marathon). Talk or use depot.
+  { id: "road-exit", name: "Ridge Road", tx: 68, ty: 8, facing: "right" },
   { id: "clinic", name: "PT Clinic", tx: 40, ty: 10, facing: "down" },
   { id: "cafe", name: "Tangentline Roasters", tx: 39, ty: 15, facing: "down" },
+  // East expansion landmarks. Press A on the mat; they are not auto-doors.
+  { id: "garden", name: "Community Garden", tx: 52, ty: 13, facing: "up" },
+  { id: "library", name: "Branch Nook", tx: 55, ty: 8, facing: "up" },
+  { id: "kiln", name: "Brick Kiln Overlook", tx: 58, ty: 23, facing: "up" },
+  // Face south so A on the mat does not look into Lina's stand (50, 27).
+  { id: "club", name: RUN_CLUB_NAME, tx: 50, ty: 28, facing: "down" },
+];
+
+/**
+ * Open dirt east of the fountain. Used when a saved pixel position is
+ * out of bounds or inside a wall after the map grew.
+ */
+export const TOWN_SQUARE = { tx: 16, ty: 12, facing: "down" };
+
+/**
+ * Solid scenery tiles that are not buildings: garden beds, the kiln
+ * chimney block, and the club gazebo posts. art.js paints them; buildWorld
+ * marks them blocked.
+ *
+ * Community Garden layout (tiles). The gold mat stays at (52, 13) and
+ * Pia stands at (54, 13). A one-tile path runs north through (52, 12)
+ * and (52, 11) so the gate still opens onto the beds. Do not put a
+ * landmark on those path tiles or on the mat.
+ *
+ *   y10: bed-a (50-51) . path(52) . bed-b (53) . shed (55-56)
+ *   y11: bed-c (50-51) . path(52) . bed-d (53-54) . shed
+ *   y12: bed-e (50)    . path(51-52) . can(53) . scarecrow(56)
+ *   y13: sidewalk mats — garden (52), Pia (54)
+ */
+export const LANDMARKS = [
+  // Community garden: tidy raised beds, shed, scarecrow, tools.
+  { id: "garden-bed-a", tx: 50, ty: 10, w: 2, h: 1 },
+  { id: "garden-bed-b", tx: 53, ty: 10, w: 1, h: 1 },
+  { id: "garden-bed-c", tx: 50, ty: 11, w: 2, h: 1 },
+  { id: "garden-bed-d", tx: 53, ty: 11, w: 2, h: 1 },
+  { id: "garden-bed-e", tx: 50, ty: 12, w: 1, h: 1 },
+  { id: "garden-can", tx: 53, ty: 12, w: 1, h: 1 },
+  { id: "garden-shed", tx: 55, ty: 10, w: 2, h: 2 },
+  { id: "garden-scarecrow", tx: 56, ty: 12, w: 1, h: 1 },
+  { id: "garden-tools", tx: 49, ty: 11, w: 1, h: 1 },
+  // Branch Nook shelf wall.
+  { id: "library-wall", tx: 54, ty: 6, w: 3, h: 2 },
+  // Kiln chimney footprint.
+  { id: "kiln-stack", tx: 57, ty: 21, w: 3, h: 2 },
+  // Gazebo posts for Cornerstone Pace Club.
+  { id: "club-post-nw", tx: 49, ty: 26, w: 1, h: 1 },
+  { id: "club-post-ne", tx: 52, ty: 26, w: 1, h: 1 },
+  { id: "club-post-sw", tx: 49, ty: 27, w: 1, h: 1 },
+  { id: "club-post-se", tx: 52, ty: 27, w: 1, h: 1 },
 ];
 
 const NPCS = [
@@ -228,6 +320,121 @@ const NPCS = [
     palette: "coach",
     gender: "male",
     location: "chat-bram",
+  },
+  // Street / trail race opponents. Rematches use streetRaces.js.
+  {
+    id: "tess",
+    name: "Tess Quay",
+    tx: 13,
+    ty: 8,
+    facing: "down",
+    palette: "jogger",
+    gender: "female",
+    location: "race-tess",
+    stand: { tx: 13, ty: 9 },
+  },
+  {
+    id: "kit",
+    name: "Kit Solano",
+    tx: 22,
+    ty: 12,
+    facing: "left",
+    palette: "rival",
+    gender: "male",
+    location: "race-kit",
+    stand: { tx: 21, ty: 12 },
+  },
+  {
+    id: "otto",
+    name: "Otto Venn",
+    tx: 22,
+    ty: 36,
+    facing: "up",
+    palette: "jogger",
+    gender: "male",
+    location: "race-otto",
+    stand: { tx: 22, ty: 35 },
+  },
+  {
+    id: "mara",
+    name: "Mara Flint",
+    // On a rock beside the mountain path (same idea as the ranger).
+    // Unreachable until the gate opens. Standing on a trail "d"/"h"
+    // would block that cell after the gate opens and break the
+    // "every trail tile is walkable" test.
+    tx: 39,
+    ty: 2,
+    facing: "left",
+    palette: "ranger",
+    gender: "female",
+    location: "race-mara",
+    stand: { tx: 38, ty: 2 },
+  },
+  // Tips, side quests, flavor.
+  {
+    id: "ned",
+    name: "Ned Brickley",
+    tx: 18,
+    ty: 13,
+    facing: "down",
+    palette: "coach",
+    gender: "male",
+    location: "chat-ned",
+  },
+  {
+    id: "pia",
+    name: "Pia Moss",
+    // East of the garden mat, not south of it. Standing on the mat and
+    // facing down must still read "garden" from your feet.
+    tx: 54,
+    ty: 13,
+    facing: "left",
+    palette: "jogger",
+    gender: "female",
+    location: "chat-pia",
+  },
+  {
+    id: "harlan",
+    name: "Harlan Voss",
+    // East of the kiln mat so facing down on the mat still reads "kiln".
+    tx: 60,
+    ty: 23,
+    facing: "left",
+    palette: "coach",
+    gender: "male",
+    location: "chat-harlan",
+  },
+  // Cornerstone Pace Club members at the gazebo.
+  {
+    id: "lina",
+    name: "Lina Shore",
+    tx: 50,
+    ty: 26,
+    facing: "down",
+    palette: "jogger",
+    gender: "female",
+    location: "chat-lina",
+    stand: { tx: 50, ty: 27 },
+  },
+  {
+    id: "drew",
+    name: "Drew Pebble",
+    tx: 51,
+    ty: 29,
+    facing: "up",
+    palette: "rival",
+    gender: "male",
+    location: "chat-drew",
+  },
+  {
+    id: "sable",
+    name: "Sable Wren",
+    tx: 49,
+    ty: 29,
+    facing: "up",
+    palette: "coach",
+    gender: "female",
+    location: "chat-sable",
   },
 ];
 
@@ -404,13 +611,17 @@ export function createGround() {
   fillRect(grid, 0, 0, 1, ROWS, "t");
   fillRect(grid, COLS - 1, 0, 1, ROWS, "t");
 
-  // Two east-west streets and two north-south streets. The blocks between
-  // them are the buildings. Doors sit on the grass strip just off the road.
-  // The upper street runs east to the PT clinic. The old end was x=33.
-  hRoad(grid, 8, 2, 44);
-  hRoad(grid, 20, 2, 33);
+  // Two east-west streets and two north-south streets in the original
+  // core. The upper street now continues into the east expansion.
+  hRoad(grid, 8, 2, 68);
+  hRoad(grid, 20, 2, 68);
+  // Third east-west street for the south / club district.
+  hRoad(grid, 30, 46, 68);
   vRoad(grid, 10, 2, 27);
   vRoad(grid, 24, 2, 27);
+  // East spine: clinic row down to the club plaza and kiln block.
+  vRoad(grid, 48, 2, 44);
+  vRoad(grid, 60, 8, 32);
 
   // Gym mat sits just west of the west street (x 9, y 14). grid is [y][x].
   fillRect(grid, 26, 11, 1, 8, "d");
@@ -418,6 +629,11 @@ export function createGround() {
   // Center plaza, touching all four roads so you can cut across town.
   fillRect(grid, 12, 10, 12, 10, "d");
   fillRect(grid, 17, 14, 2, 2, "n");
+
+  // East plaza: garden / library sidewalks and the club dirt pad.
+  fillRect(grid, 50, 10, 8, 6, "d");
+  fillRect(grid, 49, 26, 5, 5, "d");
+  fillRect(grid, 56, 20, 6, 6, "d");
 
   // Park dirt loop and pond, south of the lower street.
   fillRect(grid, 16, 23, 15, 1, "d");
@@ -433,8 +649,12 @@ export function createGround() {
   const trees = [
     [3, 10], [8, 19], [14, 24], [32, 24], [14, 27], [32, 27], [21, 24], [33, 23],
     [13, 22], [22, 11], [20, 18],
+    // East expansion shade.
+    [46, 12], [46, 18], [54, 18], [62, 14], [64, 26], [46, 28], [54, 32],
   ];
-  for (const [x, y] of trees) grid[y][x] = "t";
+  for (const [x, y] of trees) {
+    if (y >= 0 && y < ROWS && x >= 0 && x < COLS) grid[y][x] = "t";
+  }
 
   const rocks = [
     [27, 2], [28, 2], [29, 2], [31, 2], [32, 2], [33, 2],
@@ -449,6 +669,7 @@ export function createGround() {
   grid[7][30] = "d";
   stampMountain(grid);
   layParkTrail(grid);
+  layEastParkSpur(grid);
 
   // Continuous oval. See TRACK_ROWS. The sidewalk column x = 26 is
   // paved just below, and TRACK_GATE is the walk from that sidewalk
@@ -478,10 +699,51 @@ export function createGround() {
   // y=15 is south of the clinic and north of the shop. x=35 connects
   // that row back to the clinic sidewalk, so the mat is not an island.
   for (let y = 11; y <= 15; y += 1) pave(35, y);
-  for (let x = 35; x <= 44; x += 1) pave(x, 15);
+  // Reach the east spine at x=47 so the cafe row is not a grass stub tip.
+  for (let x = 35; x <= 47; x += 1) pave(x, 15);
   for (let y = 17; y <= 19; y += 1) pave(19, y);
+  // East expansion mats: library, garden, kiln, club.
+  for (let x = 50; x <= 56; x += 1) pave(x, 8);
+  for (let x = 50; x <= 54; x += 1) pave(x, 13);
+  for (let x = 56; x <= 60; x += 1) pave(x, 23);
+  for (let x = 49; x <= 53; x += 1) pave(x, 28);
+  // Connect clinic sidewalk east to the new spine.
+  for (let x = 44; x <= 48; x += 1) pave(x, 10);
+  for (let y = 10; y <= 20; y += 1) pave(47, y);
 
   return grid;
+}
+
+/**
+ * Extra park dirt south and east of the old pond loop, so Otto and the
+ * longer trail have room on the bigger map. Keeps every new tip a true
+ * dead end (one walkable neighbor).
+ */
+function layEastParkSpur(grid) {
+  const segments = [
+    [22, 42, 22, 48],
+    [22, 48, 30, 48],
+    [30, 48, 30, 54],
+    [30, 54, 18, 54],
+    [18, 54, 18, 58],
+    [18, 58, 26, 58],
+    [26, 58, 26, 62],
+    // Branches / dead ends.
+    [26, 48, 26, 46],
+    [28, 54, 34, 54],
+    [34, 54, 34, 56],
+    [22, 58, 22, 60],
+  ];
+  for (const [x0, y0, x1, y1] of segments) {
+    paintCodes(grid, orthoLine(x0, y0, x1, y1), "d");
+  }
+  // Otto stands on the old trail spine; keep (22, 36) dirt.
+  paintCodes(grid, orthoLine(22, 34, 22, 38), "d");
+  const grass = [
+    [21, 44], [23, 44], [21, 48], [23, 48], [29, 50], [31, 50],
+    [19, 56], [17, 56], [25, 60], [27, 60], [27, 36], [21, 36],
+  ];
+  paintGrassWhereEmpty(grid, grass);
 }
 
 const BUILDING_DOORS = new Set(["home", "grocery", "gym", "store", "clinic", "cafe"]);
@@ -490,9 +752,12 @@ const BUILDING_DOORS = new Set(["home", "grocery", "gym", "store", "clinic", "ca
  * The walkable mat in front of a building door. Park, the track, the
  * depot, and the mountain gate are not in this set: those still wait
  * for the A button.
+ *
+ * places defaults to Brick City. Other towns pass their own list so a
+ * moved Ridgeview / Flatland mat still auto-opens the shop.
  */
-export function entranceAt(tx, ty) {
-  const place = PLACES.find((item) => item.tx === tx && item.ty === ty);
+export function entranceAt(tx, ty, places = PLACES) {
+  const place = places.find((item) => item.tx === tx && item.ty === ty);
   if (!place || !BUILDING_DOORS.has(place.id)) return null;
   return place.id;
 }
@@ -503,13 +768,15 @@ export function entranceAt(tx, ty) {
  * save): we remember the tile and do not open anything, or Home would
  * pop its menu the moment a new game starts. moved is false for a
  * teleport such as the town map. Only a real step onto a new mat opens.
+ *
+ * places is the active map's place list (Brick City by default).
  */
-export function noteArrival(previous, next, moved) {
+export function noteArrival(previous, next, moved, places = PLACES) {
   if (!next) return { previous: null, entered: null };
   if (!previous || previous.tx !== next.tx || previous.ty !== next.ty) {
     return {
       previous: next,
-      entered: previous && moved ? entranceAt(next.tx, next.ty) : null,
+      entered: previous && moved ? entranceAt(next.tx, next.ty, places) : null,
     };
   }
   return { previous, entered: null };
@@ -522,14 +789,94 @@ export function tileCenter(tx, ty) {
   };
 }
 
-export function spawnFor(placeId) {
-  const place = PLACES.find((item) => item.id === placeId);
+export function spawnFor(placeId, state = null) {
+  const list = state ? placesFor(state) : PLACES;
+  const place = list.find((item) => item.id === placeId) || PLACES.find((item) => item.id === placeId);
+  if (!place) return homeSpawn();
   const center = tileCenter(place.tx, place.ty);
   return { ...center, facing: place.facing, tx: place.tx, ty: place.ty };
 }
 
 export function homeSpawn() {
   return spawnFor("home");
+}
+
+export function townSquareSpawn() {
+  const center = tileCenter(TOWN_SQUARE.tx, TOWN_SQUARE.ty);
+  return {
+    ...center,
+    facing: TOWN_SQUARE.facing,
+    tx: TOWN_SQUARE.tx,
+    ty: TOWN_SQUARE.ty,
+  };
+}
+
+/**
+ * Closest walkable tile to (fromTx, fromTy), searching up/down/left/right.
+ * Used when a save lands on a tile that used to be a road and is now
+ * grass after a map cleanup. Returns null if nothing is open nearby.
+ */
+export function nearestWalkableTile(world, fromTx, fromTy, maxSteps = 32) {
+  if (inBounds(fromTx, fromTy) && !isBlocked(world, fromTx, fromTy)) {
+    return { tx: fromTx, ty: fromTy };
+  }
+  const seen = new Set([`${fromTx},${fromTy}`]);
+  const queue = [{ tx: fromTx, ty: fromTy, steps: 0 }];
+  while (queue.length) {
+    const current = queue.shift();
+    for (const [dx, dy] of Object.values(DIR)) {
+      const tx = current.tx + dx;
+      const ty = current.ty + dy;
+      const key = `${tx},${ty}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const steps = current.steps + 1;
+      if (steps > maxSteps || !inBounds(tx, ty)) continue;
+      if (!isBlocked(world, tx, ty)) return { tx, ty };
+      queue.push({ tx, ty, steps });
+    }
+  }
+  return null;
+}
+
+/**
+ * If a saved pixel sits out of bounds or inside a wall (map grew, an old
+ * 16px position landed wrong, or a road tile became grass), nudge the
+ * runner to the nearest walkable tile. Falls back to the town square
+ * only when nothing nearby is open. Feet use the same box as walking,
+ * so a head-over-fence save still counts as safe when the feet are clear.
+ */
+export function safePlayerPosition(state, world = null) {
+  const map = world || buildActiveWorld(state);
+  const pos = state?.position;
+  const fallback = () => {
+    // Prefer this map's home/inn spawn over Brick City's square so a
+    // Ridgeview save never wakes up in another town.
+    const mapId = map?.id || currentMapId(state);
+    if (mapId && mapId !== "brick-city") return homeSpawnFor(mapId);
+    return townSquareSpawn();
+  };
+  if (!pos || typeof pos.x !== "number" || typeof pos.y !== "number") {
+    return fallback();
+  }
+  const facing = pos.facing === "up" || pos.facing === "left" || pos.facing === "right"
+    ? pos.facing
+    : "down";
+  const { tx, ty } = tileOf(pos.x, pos.y);
+  if (inBounds(tx, ty) && !isBlocked(map, tx, ty) && !footBlocked(map, pos.x, pos.y)) {
+    // Keep the saved facing and any extra fields. Do not invent tx/ty on
+    // an old blob that never stored them; Resume only needs x/y/facing.
+    return { ...pos, x: pos.x, y: pos.y, facing };
+  }
+  // Prefer a nearby open tile (same district) over a hard teleport to the
+  // square, so a cleanup that turned asphalt into grass does not yank
+  // the runner across town. Save format is unchanged: still x/y/facing.
+  const near = nearestWalkableTile(map, tx, ty);
+  if (near) {
+    const center = tileCenter(near.tx, near.ty);
+    return { ...pos, x: center.x, y: center.y, facing, tx: near.tx, ty: near.ty };
+  }
+  return fallback();
 }
 
 /**
@@ -546,6 +893,16 @@ export function buildWorld(state) {
     for (let y = building.y; y < building.y + building.h; y += 1) {
       for (let x = building.x; x < building.x + building.w; x += 1) {
         blocked[y][x] = true;
+      }
+    }
+  }
+
+  // Garden beds, kiln stack, gazebo posts. Same idea as a building:
+  // solid footprint, walk around them.
+  for (const mark of LANDMARKS) {
+    for (let y = mark.ty; y < mark.ty + mark.h; y += 1) {
+      for (let x = mark.tx; x < mark.tx + mark.w; x += 1) {
+        if (y >= 0 && y < ROWS && x >= 0 && x < COLS) blocked[y][x] = true;
       }
     }
   }
@@ -588,8 +945,16 @@ export function buildWorld(state) {
     blocked[sign.ty][sign.tx] = true;
     interact[sign.ty][sign.tx] = sign.id;
   }
+  // The post blocks feet. The mat does not, so activationTiles paints
+  // the gold square on the mat only. Both tiles answer A with the same
+  // menu: face the post, or stand on the mat and look anywhere.
+  blocked[ACTIVITY_BOARD.kiosk.ty][ACTIVITY_BOARD.kiosk.tx] = true;
+  interact[ACTIVITY_BOARD.kiosk.ty][ACTIVITY_BOARD.kiosk.tx] = ACTIVITY_BOARD.id;
+  interact[ACTIVITY_BOARD.mat.ty][ACTIVITY_BOARD.mat.tx] = ACTIVITY_BOARD.id;
 
   return {
+    id: "brick-city",
+    info: CITY_INFO,
     ground,
     blocked,
     interact,
@@ -597,8 +962,10 @@ export function buildWorld(state) {
     buildings: BUILDINGS,
     places: PLACES,
     signs: CITY_SIGNS,
+    landmarks: LANDMARKS,
     mountainOpen,
     mountainTrail,
+    activityBoard: ACTIVITY_BOARD,
   };
 }
 
@@ -613,9 +980,9 @@ export const UNBUILT_CITIES = Object.values(CITIES)
   .map((city) => ({ id: city.id, name: city.name, clinic: city.clinic, cafe: city.cafe }));
 
 /**
- * Every overworld the game can build. The sign test loops this list,
- * so a new city is checked on the day it is added here. Brick City is
- * the only entry. Its welcome post is CITY_SIGNS, and there is one.
+ * Every town overworld the game can build. The sign test loops this list,
+ * so a new city is checked on the day it is added here. Road maps are
+ * separate (activeWorld) and are not required to have a city plaque.
  */
 export function cityMaps() {
   return [
@@ -626,7 +993,62 @@ export function cityMaps() {
       places: PLACES,
       build: buildWorld,
     },
+    {
+      id: RIDGEVIEW_INFO.id,
+      info: RIDGEVIEW_INFO,
+      signs: RIDGEVIEW_SIGNS,
+      places: RIDGEVIEW_PLACES,
+      build: buildRidgeviewWorld,
+    },
+    {
+      id: FLATLAND_INFO.id,
+      info: FLATLAND_INFO,
+      signs: FLATLAND_SIGNS,
+      places: FLATLAND_PLACES,
+      build: buildFlatlandWorld,
+    },
   ];
+}
+
+/**
+ * Build the overworld the runner is standing on (town or road).
+ * Brick City still uses buildWorld; other maps live under src/game/maps/.
+ */
+export function buildActiveWorld(state) {
+  const mapId = currentMapId(state);
+  if (mapId === "ridgeview") return buildRidgeviewWorld(state);
+  if (mapId === "flatland") return buildFlatlandWorld(state);
+  if (mapId === ROAD_BRICK_RIDGEVIEW) return buildBrickRidgeRoadWorld(state);
+  if (mapId === ROAD_RIDGEVIEW_FLATLAND) return buildRidgeFlatRoadWorld(state);
+  return buildWorld(state);
+}
+
+/** Home / inn spawn for the current town map. Roads use roadWestSpawn. */
+export function homeSpawnFor(mapId) {
+  if (mapId === "ridgeview") return ridgeviewHomeSpawn();
+  if (mapId === "flatland") return flatlandHomeSpawn();
+  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND) {
+    return roadWestSpawn();
+  }
+  return homeSpawn();
+}
+
+export function roadArrivalSpawn(mapId, side = "east") {
+  if (side === "west") return roadWestSpawn();
+  return roadEastSpawn();
+}
+
+/**
+ * Places list for the pause-map panel on the current overworld.
+ */
+export function placesFor(state) {
+  const mapId = currentMapId(state);
+  if (mapId === "ridgeview") return RIDGEVIEW_PLACES;
+  if (mapId === "flatland") return FLATLAND_PLACES;
+  if (mapId === ROAD_BRICK_RIDGEVIEW || mapId === ROAD_RIDGEVIEW_FLATLAND) {
+    return buildActiveWorld(state).places;
+  }
+  return PLACES;
 }
 
 export function tileOf(px, py) {

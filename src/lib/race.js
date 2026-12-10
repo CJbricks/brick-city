@@ -10,15 +10,24 @@
  * save the day.
  *
  * A 5K that only *chances* a bonk becomes a slow finish (you do cross the
- * line, for half credit). A 10K that chances a bonk is a DNF. The sure
- * bonk is a DNF at either distance. That matches the design note that a
- * short race can be "just slow" while an under-fueled, under-slept start
- * ends the race.
+ * line, for half credit). A 10K or longer that chances a bonk is a DNF.
+ * The sure bonk is a DNF at any distance. That matches the design note
+ * that a short race can be "just slow" while an under-fueled, under-slept
+ * start ends the race. Half and marathon drain more FOOD and add more
+ * fatigue, so gels and tapering matter more the longer the course.
+ *
+ * A race spends energy the same way a run does. The 5K and Remy's mile
+ * cost 3. The 10K costs 4. The Half costs 5. The Marathon costs 6.
+ * (Each used to be one less; every paid activity went up by 1 so a day
+ * fits fewer starts.) Eating a gel still gives one block back. It does
+ * not refund the whole race.
  *
  * Shoe stats live in catalog.js. This file turns them into a pace percent
  * for the race in front of you, then adds the sponsor and the vest.
  * finishQuality uses the same score bands as the clock, so a fast time
- * and a win are the same result.
+ * and a win are the same result. Road / marathon shoes help here; trail
+ * and backyard pairs trade away road pace. shortRoad vest tax only hits
+ * races at or under about 5.5 km, so a half or marathon does not get it.
  *
  * A coffee note and Race IQ join that same percent. The coffee note is
  * one run or race, then it is gone. Race IQ's help is capped in cafe.js
@@ -30,6 +39,7 @@
 import { attributeLevel, levelFromXp } from "@/lib/xp";
 import { BONK_CHANCE } from "@/lib/constants";
 import { coffeePaceMod, courseHint, raceIqLift, readRaceIq } from "@/lib/cafe";
+import { clubPaceMod } from "@/lib/runclub";
 import {
   carryById,
   carryTradeText,
@@ -44,6 +54,7 @@ import {
   styleLabel,
 } from "@/lib/catalog";
 import { nutritionTuning, sponsorPace, sponsorSummaryLines } from "@/lib/sponsors";
+import { TRAIL_RACES } from "@/lib/trailRaces";
 
 export { shoeById, shoeMiles, shoeWear } from "@/lib/catalog";
 export { SHOES, CARRY, replaceCost } from "@/lib/catalog";
@@ -54,14 +65,14 @@ export const RACES = {
     name: "Brick City 5K",
     km: 5,
     miles: 3.1,
-    slots: 1,
+    slots: 3,
     style: "road",
     ideal: { endurance: 0.35, peak: 0.65 },
     idealLabel: "35% Endurance / 65% Peak",
     xp: { overall: 46, marathon: 30, versatile: 6 },
     attributes: { speed: 8, endurance: 4, mental: 2 },
     coins: 28,
-    energy: 1,
+    energy: 3,
     peak: 6,
     endurance: 2,
     fatigue: 16,
@@ -74,14 +85,14 @@ export const RACES = {
     name: "Community 10K",
     km: 10,
     miles: 6.2,
-    slots: 2,
+    slots: 4,
     style: "road",
     ideal: { endurance: 0.45, peak: 0.55 },
     idealLabel: "45% Endurance / 55% Peak",
     xp: { overall: 70, marathon: 48, ultra: 10, versatile: 8 },
     attributes: { speed: 8, endurance: 10, mental: 4 },
     coins: 46,
-    energy: 2,
+    energy: 4,
     peak: 5,
     endurance: 5,
     fatigue: 22,
@@ -89,6 +100,53 @@ export const RACES = {
     dnfXp: { overall: 12, marathon: 6 },
     dnfFatigue: 16,
   },
+  // Half: ~2× the 10K in miles. One more energy block than the 10K,
+  // endurance-leaning form, bigger FOOD drain so a gel (or two) is
+  // real insurance.
+  half: {
+    id: "half",
+    name: "Brick City Half",
+    km: 21.1,
+    miles: 13.1,
+    slots: 5,
+    style: "road",
+    ideal: { endurance: 0.55, peak: 0.45 },
+    idealLabel: "55% Endurance / 45% Peak",
+    xp: { overall: 110, marathon: 80, ultra: 14, versatile: 10 },
+    attributes: { speed: 6, endurance: 16, mental: 6 },
+    coins: 72,
+    energy: 5,
+    peak: 4,
+    endurance: 8,
+    fatigue: 32,
+    nutrition: -28,
+    dnfXp: { overall: 18, marathon: 10 },
+    dnfFatigue: 22,
+  },
+  // Marathon: the milestone. Heavier endurance mix than the half, six
+  // energy blocks, the biggest FOOD and fatigue hit on the calendar.
+  marathon: {
+    id: "marathon",
+    name: "Brick City Marathon",
+    km: 42.2,
+    miles: 26.2,
+    slots: 6,
+    style: "road",
+    ideal: { endurance: 0.65, peak: 0.35 },
+    idealLabel: "65% Endurance / 35% Peak",
+    xp: { overall: 170, marathon: 130, ultra: 20, versatile: 12 },
+    attributes: { speed: 4, endurance: 24, mental: 10 },
+    coins: 120,
+    energy: 6,
+    peak: 3,
+    endurance: 12,
+    fatigue: 44,
+    nutrition: -40,
+    dnfXp: { overall: 28, marathon: 16 },
+    dnfFatigue: 30,
+  },
+  // Ridgeview premier mountain races (see trailRaces.js for unlocks).
+  ...TRAIL_RACES,
 };
 
 export const RIVAL = {
@@ -96,8 +154,8 @@ export const RIVAL = {
   name: "Remy Calder",
   title: "the track kicker",
   base: 26,
-  slots: 1,
-  energy: 1,
+  slots: 3,
+  energy: 3,
   miles: 1,
   winXp: { overall: 24, marathon: 14, versatile: 4 },
   winAttributes: { speed: 6, mental: 3 },
@@ -277,9 +335,11 @@ export function readiness(state, race) {
  * opening this function from a test does not spend the cup.
  */
 export function finishScore(state, race) {
+  // Coffee is one race. Club pace is the join bump plus any leftover
+  // group-run bump. Both are fractions, same units as a shoe mod.
   const pace = combinedMod(state, race.style, {
     shortRoad: race.style === "road" && (race.km || 0) <= 5.5,
-  }).mod + coffeePaceMod(state);
+  }).mod + coffeePaceMod(state) + clubPaceMod(state);
   const raw =
     (state.condition.endurance * race.ideal.endurance +
       state.condition.peak * race.ideal.peak -
@@ -299,7 +359,9 @@ export function rivalScores(state, roll) {
   // The mile is a short road race, so a vest or a backyard shoe shows up
   // here. Starter shoes and an empty sponsor slot add zero, which keeps
   // a fresh runner's result the same as before the gear rack existed.
-  const pace = combinedMod(state, "road", { shortRoad: true }).mod + coffeePaceMod(state);
+  const pace = combinedMod(state, "road", { shortRoad: true }).mod
+    + coffeePaceMod(state)
+    + clubPaceMod(state);
   const playerBase =
     speed * 8 +
     mental * 2 +
@@ -316,12 +378,26 @@ export function rivalScores(state, roll) {
   return { player, rival, win: player >= rival };
 }
 
+/**
+ * Flavor clocks by distance. Same score bands as finishQuality, so a
+ * "win" score and a fast printed time stay the same result. Unknown ids
+ * fall through to the 10K column so an old test that only set id "5k"
+ * or left a plain 10K still reads the same.
+ */
+const FLAVOR_CLOCKS = {
+  "5k": { slow: "31:40", win: "21:10", podium: "23:55", solid: "26:40", finish: "29:05" },
+  "10k": { slow: "1:18:00", win: "45:30", podium: "51:20", solid: "57:10", finish: "1:04:00" },
+  half: { slow: "2:42:00", win: "1:28:00", podium: "1:38:00", solid: "1:48:00", finish: "2:02:00" },
+  marathon: { slow: "5:40:00", win: "3:05:00", podium: "3:25:00", solid: "3:48:00", finish: "4:20:00" },
+};
+
 export function flavorTime(race, score, slow) {
-  if (slow) return race.id === "5k" ? "31:40" : "1:18:00";
-  if (score >= 55) return race.id === "5k" ? "21:10" : "45:30";
-  if (score >= 40) return race.id === "5k" ? "23:55" : "51:20";
-  if (score >= 28) return race.id === "5k" ? "26:40" : "57:10";
-  return race.id === "5k" ? "29:05" : "1:04:00";
+  const clocks = FLAVOR_CLOCKS[race?.id] || FLAVOR_CLOCKS["10k"];
+  if (slow) return clocks.slow;
+  if (score >= 55) return clocks.win;
+  if (score >= 40) return clocks.podium;
+  if (score >= 28) return clocks.solid;
+  return clocks.finish;
 }
 
 /**

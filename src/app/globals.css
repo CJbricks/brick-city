@@ -493,10 +493,26 @@ canvas {
   white-space: pre-line;
 }
 
-.menu-scroll {
-  max-height: 320px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* Nick Names cheat box. Matches menu-row / name-plate GBC look. */
+.cheat-code-field {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 8px;
+  padding: 8px;
+  font-family: var(--font-pixel), monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #1c1a16;
+  background: #fffdf8;
+  border: 2px solid #1c1a16;
+  border-radius: 0;
+  outline: none;
+  text-transform: uppercase;
+}
+
+.cheat-code-field:focus {
+  background: #f2c14e;
 }
 
 .menu-row {
@@ -558,6 +574,37 @@ canvas {
   display: block;
   margin-top: 4px;
   color: #4a453c;
+}
+
+/* Category tabs for a long Run Store rack. They stay put while the
+   list under them scrolls, and they are tall enough for a thumb. */
+.shop-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 0 8px;
+  position: sticky;
+  top: 0;
+  background: #f3ead7;
+  z-index: 2;
+  padding-bottom: 4px;
+}
+
+.shop-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-family: var(--font-pixel), monospace;
+  font-size: 8px;
+  line-height: 1.4;
+  color: #1c1a16;
+  background: #fffdf8;
+  border: 2px solid #1c1a16;
+  cursor: pointer;
+}
+
+.shop-tab.selected {
+  background: #f2c14e;
 }
 
 .map-canvas {
@@ -704,12 +751,6 @@ canvas {
   .gbc-window {
     margin-top: 72px;
     max-height: calc(100% - 72px);
-  }
-
-  /* A 390-wide phone cannot show a whole shoe wall at once. Cap the
-     list and leave the title and the A/B line outside the scroller. */
-  .menu-scroll {
-    max-height: min(42vh, 340px);
   }
 
   .hud-desktop {

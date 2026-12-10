@@ -5,8 +5,8 @@
  * clean 5K, the rival, and the unlock checks.
  *
  * Track and park workouts are in here too. Threshold and Interval Run
- * have to raise Peak more than Endurance and cost two energy blocks.
- * Zone 2 raises both meters about evenly and costs one.
+ * have to raise Peak more than Endurance and cost four energy blocks.
+ * Zone 2 raises both meters about evenly and costs three.
  *
  * Home meals, snacks, and naps are in here too. A free meal is a third
  * of the FOOD cap. The fourth plate and the third snack cost coins.
@@ -16,6 +16,10 @@
  * answer. The same card stays up if you look twice in one day. The
  * next day, and the next shift today, move on. Old saves and the old
  * shoes / stock / gait ids still pay.
+ *
+ * The town-square activity board is in here too. The easy loop rests
+ * you. The speed loop costs four energy and raises Peak more than
+ * Endurance. The 5K time trial uses the race clock and stores a PB.
  */
 
 import { describe, expect, it } from "vitest";
@@ -32,14 +36,41 @@ import {
   applyShoe,
   applySleep,
   createNewGame,
+  fiveKPbLine,
   homeMealPortion,
+  isAfterDark,
   menuFor,
+  nextSoreness,
+  nightRiskOf,
   perform,
+  RUNS,
 } from "@/lib/activities";
 import { slotFromEnergy } from "@/lib/calendar";
 import { SHIFT_POOL, currentShift } from "@/lib/shifts";
 import { deserialize, serialize } from "@/lib/save";
-import { isMountainOpen, isTenKOpen, mountainStatus } from "@/lib/unlocks";
+import { RACES } from "@/lib/race";
+import {
+  CLINIC_TREATMENT_ENERGY,
+  HALF_UNLOCK_LEVEL,
+  MARATHON_UNLOCK_LEVEL,
+  NIGHT_MENTAL_CITY,
+  NIGHT_MENTAL_PARK,
+  NIGHT_MENTAL_TRAIL,
+  NIGHT_RISK_CITY,
+  NIGHT_RISK_PARK,
+  NIGHT_RISK_TRAIL,
+  NIGHT_RUN_MIN_SLOT,
+  OBLIGATION_ENERGY,
+  SHIFT_ENERGY,
+  START_COINS,
+} from "@/lib/constants";
+import {
+  isHalfOpen,
+  isMarathonOpen,
+  isMountainOpen,
+  isTenKOpen,
+  mountainStatus,
+} from "@/lib/unlocks";
 import { xpToReachLevel } from "@/lib/xp";
 
 function fresh() {
@@ -53,21 +84,21 @@ describe("runs, food, and shifts", () => {
     expect(result.state.condition.fatigue).toBe(2);
     expect(result.state.condition.peak).toBe(21);
     expect(result.state.condition.endurance).toBe(26);
-    expect(result.state.condition.nutrition).toBe(60);
-    expect(result.state.energy).toBe(9);
-    expect(result.state.calendar.slot).toBe(0);
+    expect(result.state.condition.nutrition).toBe(52);
+    expect(result.state.energy).toBe(7);
+    expect(result.state.calendar.slot).toBe(1);
     expect(result.state.calendar.trainedToday).toBe(true);
     expect(result.state.xp.overall).toBe(12);
     expect(result.state.xp.versatile).toBe(4);
     expect(result.state.attributes.recovery).toBe(8);
     expect(result.state.progress.totalMiles).toBe(2);
     expect(result.state.gear.miles.starter).toBe(2);
-    expect(result.ticker).toBe("+2 Endurance ▲  +1 Peak ▲  −10 Fatigue ▼  −10 Nutrition ▼");
+    expect(result.ticker).toBe("+2 Endurance ▲  +1 Peak ▲  −10 Fatigue ▼  −18 Nutrition ▼");
   });
 
-  it("refuses a long run when fewer than two energy blocks are left", () => {
+  it("refuses a long run when fewer than four energy blocks are left", () => {
     const state = fresh();
-    state.energy = 1;
+    state.energy = 2;
     const result = applyRun(state, "long-run");
     expect(result.ok).toBe(false);
     expect(result.state).toBe(state);
@@ -230,7 +261,7 @@ describe("the run store shift deck", () => {
     const shifts = store.items.filter((entry) => entry.action.type === "open-shift");
     expect(shifts).toHaveLength(1);
     expect(shifts[0].label).toBe("Work a shift");
-    expect(shifts[0].detail).toBe("1 energy");
+    expect(shifts[0].detail).toBe("2 energy");
     expect(shifts[0].disabled).toBe(false);
 
     const tired = fresh();
@@ -242,7 +273,7 @@ describe("the run store shift deck", () => {
     later.calendar.shiftCursor = 4;
     const laterMenu = menuFor("store", later).items.find((entry) => entry.action.type === "open-shift");
     expect(laterMenu.label).toBe("Work a shift");
-    expect(laterMenu.detail).toBe("1 energy");
+    expect(laterMenu.detail).toBe("2 energy");
   });
 
   it("stays on the same card all day, then changes without repeating yesterday", () => {
@@ -467,6 +498,64 @@ describe("races, rivals, and unlocks", () => {
     expect(blocked.ok).toBe(false);
   });
 
+  it("refuses the half and marathon until unlock, then pays scaled rewards", () => {
+    expect(applyRace(fresh(), "half", 0.8).ok).toBe(false);
+    expect(applyRace(fresh(), "marathon", 0.8).ok).toBe(false);
+
+    const halfReady = fresh();
+    halfReady.xp.overall = xpToReachLevel(HALF_UNLOCK_LEVEL);
+    halfReady.progress.fiveKFinished = true;
+    halfReady.progress.tenKFinished = true;
+    halfReady.condition.nutrition = 90;
+    halfReady.condition.sleepQuality = "good";
+    halfReady.condition.fatigue = 10;
+    halfReady.energy = 10;
+    expect(isHalfOpen(halfReady)).toBe(true);
+    const half = applyRace(halfReady, "half", 0.8);
+    expect(half.ok).toBe(true);
+    expect(half.state.progress.halfFinished).toBe(true);
+    expect(half.state.coins).toBe(START_COINS + RACES.half.coins);
+    expect(half.state.xp.overall).toBe(halfReady.xp.overall + RACES.half.xp.overall);
+    expect(half.state.xp.marathon).toBe(RACES.half.xp.marathon);
+    expect(half.state.energy).toBe(10 - RACES.half.energy);
+    expect(half.state.condition.fatigue).toBe(10 + RACES.half.fatigue);
+    expect(half.lines.join(" ")).toMatch(/Brick City Half/);
+    expect(half.lines.join(" ")).not.toMatch(/later season|later build/i);
+
+    const marathonReady = fresh();
+    marathonReady.xp.overall = xpToReachLevel(MARATHON_UNLOCK_LEVEL);
+    marathonReady.progress.halfFinished = true;
+    marathonReady.condition.nutrition = 95;
+    marathonReady.condition.sleepQuality = "good";
+    marathonReady.condition.fatigue = 8;
+    marathonReady.condition.endurance = 55;
+    marathonReady.condition.peak = 35;
+    marathonReady.energy = 10;
+    expect(isMarathonOpen(marathonReady)).toBe(true);
+    const marathon = applyRace(marathonReady, "marathon", 0.85);
+    expect(marathon.ok).toBe(true);
+    expect(marathon.state.progress.marathonFinished).toBe(true);
+    expect(marathon.state.coins).toBe(START_COINS + RACES.marathon.coins);
+    expect(marathon.state.xp.marathon).toBe(RACES.marathon.xp.marathon);
+    expect(marathon.state.energy).toBe(10 - RACES.marathon.energy);
+    expect(marathon.state.condition.fatigue).toBe(8 + RACES.marathon.fatigue);
+    expect(marathon.celebrate).toBe(true);
+    expect(marathon.lines.join(" ")).toMatch(/brick-red ribbon|Marathon Running track/i);
+
+    // Energy and FOOD were spent; refill and confirm the first-finish line does not repeat.
+    // Clear any typed injury a weather/fatigue roll may have left, and use a
+    // stable rng so injury chance does not refuse the second start.
+    const nextStart = structuredClone(marathon.state);
+    nextStart.energy = 10;
+    nextStart.condition.nutrition = 95;
+    nextStart.condition.fatigue = 8;
+    nextStart.condition.injury = null;
+    nextStart.condition.sore = false;
+    const second = applyRace(nextStart, "marathon", 0.85, undefined, () => 0.99);
+    expect(second.ok).toBe(true);
+    expect(second.lines.join(" ")).not.toMatch(/brick-red ribbon/);
+  });
+
   it("pauses a bonk when a gel is pocketed, then saves the race only if you eat it", () => {
     const doomed = fresh();
     doomed.condition.nutrition = 15;
@@ -488,7 +577,7 @@ describe("races, rivals, and unlocks", () => {
     expect(eaten.state.progress.fiveKFinished).toBe(true);
     expect(eaten.state.gels).toBe(0);
     expect(eaten.state.coins).toBe(76);
-    expect(eaten.state.energy).toBe(10);
+    expect(eaten.state.energy).toBe(8);
     expect(eaten.lines.join(" ")).toMatch(/gel/i);
 
     const empty = fresh();
@@ -550,12 +639,12 @@ describe("races, rivals, and unlocks", () => {
 });
 
 describe("energy blocks and gels", () => {
-  it("starts at 10, spends 1 or 2, and refills completely on sleep", () => {
+  it("starts at 10, spends 3 or 4 on a run, and refills completely on sleep", () => {
     const easy = applyRun(fresh(), "easy-run");
-    expect(easy.state.energy).toBe(9);
+    expect(easy.state.energy).toBe(7);
     const long = applyRun(fresh(), "long-run");
-    expect(long.state.energy).toBe(8);
-    expect(long.state.calendar.slot).toBe(1);
+    expect(long.state.energy).toBe(6);
+    expect(long.state.calendar.slot).toBe(2);
     const tired = fresh();
     tired.energy = 2;
     const slept = applySleep(tired);
@@ -648,7 +737,9 @@ function menuIds(locationId) {
 
 describe("track, treadmill, and park workouts", () => {
   it("puts threshold and interval runs on the track and the treadmill, and zone 2 on the park", () => {
-    expect(menuIds("track")).toEqual(expect.arrayContaining(["intervals", "threshold", "interval-run", "5k"]));
+    expect(menuIds("track")).toEqual(
+      expect.arrayContaining(["intervals", "threshold", "interval-run", "5k", "half", "marathon"]),
+    );
     expect(menuIds("gym")).toEqual(expect.arrayContaining(["treadmill", "threshold", "interval-run"]));
     expect(menuIds("park")).toContain("zone-2");
     expect(menuIds("gym")).not.toContain("zone-2");
@@ -659,6 +750,11 @@ describe("track, treadmill, and park workouts", () => {
     expect(track.items.find((entry) => entry.action.id === "threshold").label).toBe("Threshold Run");
     expect(track.items.find((entry) => entry.action.id === "interval-run").label).toBe("Interval Run");
     expect(menuFor("park", fresh()).items.find((entry) => entry.action.id === "zone-2").label).toBe("Zone 2 Run");
+    const halfRow = track.items.find((entry) => entry.action.id === "half");
+    expect(halfRow.disabled).toBe(true);
+    expect(halfRow.detail).toMatch(/to enter/i);
+    expect(halfRow.detail).not.toMatch(/later season|later build/i);
+    expect(track.items.find((entry) => entry.action.id === "marathon").detail).not.toMatch(/later season|later build/i);
   });
 
   it("runs every track workout to the end, including the 5K", () => {
@@ -678,7 +774,7 @@ describe("track, treadmill, and park workouts", () => {
     const raced = applyRace(fresh(), "5k", 0.9);
     expect(raced.ok).toBe(true);
     expect(raced.state.progress.fiveKFinished).toBe(true);
-    expect(raced.state.energy).toBe(9);
+    expect(raced.state.energy).toBe(7);
     expect(raced.state.xp.overall).toBeGreaterThan(0);
   });
 
@@ -689,7 +785,7 @@ describe("track, treadmill, and park workouts", () => {
       expect(gain.endurance, id).toBeGreaterThan(0);
       expect(gain.peak, id).toBeGreaterThan(gain.endurance);
       expect(gain.fatigue, id).toBeGreaterThan(meterGain("easy-run").fatigue);
-      expect(gain.energy, id).toBe(2);
+      expect(gain.energy, id).toBe(4);
       expect(gain.result.state.calendar.trainedToday, id).toBe(true);
     }
     // One block left is not enough for a heavy session. The menu says so
@@ -698,7 +794,7 @@ describe("track, treadmill, and park workouts", () => {
     tired.energy = 1;
     const row = menuFor("track", tired).items.find((entry) => entry.action.id === "threshold");
     expect(row.disabled).toBe(true);
-    expect(row.detail).toMatch(/2 energy/);
+    expect(row.detail).toMatch(/4 energy/);
     const refused = applyRun(tired, "interval-run");
     expect(refused.ok).toBe(false);
     expect(refused.state).toBe(tired);
@@ -714,7 +810,11 @@ describe("track, treadmill, and park workouts", () => {
     expect(applyRun(also, "interval-run").state.condition.sore).toBe(true);
     const easy = fresh();
     easy.condition.fatigue = 70;
-    expect(applyRun(easy, "zone-2").state.condition.sore).toBe(false);
+    // () => 1 skips the injury coin-flip. Fatigue 70 already adds to that
+    // chance, so Math.random sometimes sets sore on an easy run and this
+    // check fails even though the strike rule did not. The strike rule is
+    // what this test is for: zone 2 is not a hard session.
+    expect(applyRun(easy, "zone-2", () => 1).state.condition.sore).toBe(false);
   });
 
   it("makes a zone 2 run raise Endurance and Peak about evenly", () => {
@@ -723,7 +823,7 @@ describe("track, treadmill, and park workouts", () => {
     expect(gain.endurance).toBeGreaterThan(0);
     expect(gain.peak).toBeGreaterThan(0);
     expect(Math.abs(gain.endurance - gain.peak)).toBeLessThanOrEqual(1);
-    expect(gain.energy).toBe(1);
+    expect(gain.energy).toBe(3);
     expect(gain.fatigue).toBeGreaterThan(0);
     expect(gain.fatigue).toBeLessThan(meterGain("threshold").fatigue);
     expect(gain.result.lines.join(" ")).toMatch(/Endurance and Peak/);
@@ -864,8 +964,8 @@ describe("daily meals, snacks, and naps", () => {
     expect(full.state.energy).toBe(10);
     expect(full.state.calendar.slot).toBe(1);
     const later = applyRun(full.state, "long-run");
-    expect(later.state.energy).toBe(8);
-    expect(later.state.calendar.slot).toBe(2);
+    expect(later.state.energy).toBe(6);
+    expect(later.state.calendar.slot).toBe(3);
   });
 
   it("resets meal, snack, and nap counters after sleep", () => {
@@ -938,5 +1038,225 @@ describe("daily meals, snacks, and naps", () => {
     const broke = menuFor("home", used);
     expect(broke.items.find((entry) => entry.action.id === "meal").disabled).toBe(true);
     expect(broke.items.find((entry) => entry.action.id === "meal").disabledReason).toBe("Not enough coins.");
+  });
+});
+
+describe("activity board", () => {
+  it("lists the neighborhood efforts, including the walk, and their energy", () => {
+    const menu = menuFor("activity", fresh());
+    expect(menu.testId).toBe("activity-menu");
+    expect(menu.items.map((entry) => entry.action.id)).toEqual([
+      "neighborhood-easy",
+      "neighborhood-walk",
+      "neighborhood-speed",
+      "neighborhood-5k",
+      "night-city",
+    ]);
+    expect(menu.items[0].detail).toContain("3 energy");
+    expect(menu.items[1].detail).toContain("2 energy");
+    expect(menu.items[1].detail).not.toContain("mi");
+    expect(menu.items[2].detail).toContain("4 energy");
+    expect(menu.items[3].detail).toContain("3 energy");
+    expect(menu.items[4].detail).toMatch(/Only after dark|Night run/);
+    expect(fiveKPbLine(fresh())).toBe("Neighborhood 5K: no PB yet");
+  });
+
+  it("lets the easy loop ease fatigue and clear soreness", () => {
+    const state = fresh();
+    state.condition.sore = true;
+    state.condition.fatigue = 74;
+    const result = applyRun(state, "neighborhood-easy");
+    expect(result.ok).toBe(true);
+    expect(result.state.condition.fatigue).toBe(68);
+    expect(result.state.condition.sore).toBe(false);
+    expect(result.state.condition.endurance).toBe(fresh().condition.endurance + 1);
+    expect(result.state.condition.peak).toBe(fresh().condition.peak);
+    expect(result.state.energy).toBe(7);
+    expect(result.state.calendar.trainedToday).toBe(true);
+    expect(result.state.condition.injury).toBeNull();
+  });
+
+  it("lets a long walk recover fatigue without miles, soreness, or a blister", () => {
+    const state = fresh();
+    state.condition.sore = true;
+    state.condition.fatigue = 80;
+    state.condition.nutrition = 10;
+    state.calendar.hardWeeks = 2;
+    const beforeMiles = state.progress.totalMiles;
+    const result = applyRun(state, "neighborhood-walk");
+    expect(result.ok).toBe(true);
+    expect(result.state.energy).toBe(8);
+    expect(result.state.condition.fatigue).toBe(68);
+    expect(result.state.condition.endurance).toBe(fresh().condition.endurance + 1);
+    expect(result.state.condition.peak).toBe(fresh().condition.peak);
+    expect(result.state.xp.overall).toBe(6);
+    expect(result.state.progress.totalMiles).toBe(beforeMiles);
+    expect(result.state.gear.miles.starter || 0).toBe(0);
+    expect(result.state.condition.sore).toBe(true);
+    expect(result.state.condition.injury).toBeNull();
+    expect(result.state.calendar.trainedToday).toBe(true);
+  });
+
+  it("makes the speed loop a heavy peak session", () => {
+    const gain = meterGain("neighborhood-speed");
+    expect(gain.result.ok).toBe(true);
+    expect(gain.energy).toBe(4);
+    expect(gain.peak).toBeGreaterThan(gain.endurance);
+    expect(gain.endurance).toBeGreaterThan(0);
+    expect(gain.fatigue).toBeGreaterThan(0);
+    expect(gain.fatigue).toBeGreaterThan(meterGain("neighborhood-easy").fatigue);
+    const tired = fresh();
+    tired.energy = 2;
+    const row = menuFor("activity", tired).items.find((entry) => entry.action.id === "neighborhood-speed");
+    expect(row.disabled).toBe(true);
+    expect(applyRun(tired, "neighborhood-speed").ok).toBe(false);
+  });
+
+  it("times a solo 5K, saves a personal best, and spends three energy", () => {
+    const first = applyRun(fresh(), "neighborhood-5k");
+    expect(first.ok).toBe(true);
+    expect(first.lines[0]).toBe("Neighborhood 5K: 29:05. New PB!");
+    expect(first.state.records.fiveK).toBe("29:05");
+    expect(first.state.energy).toBe(7);
+    expect(first.state.progress.fiveKFinished).toBe(false);
+    expect(first.state.progress.totalMiles).toBe(3.1);
+    expect(first.state.sponsors.offers.shoe).toBeNull();
+    expect(first.state.sponsors.mailbox).toEqual([]);
+    expect(fiveKPbLine(first.state)).toBe("Neighborhood 5K PB 29:05");
+
+    const tied = fresh();
+    tied.records.fiveK = "29:05";
+    const same = applyRun(tied, "neighborhood-5k");
+    expect(same.lines[0]).toBe("Neighborhood 5K: 29:05. Your best is still 29:05.");
+    expect(same.state.records.fiveK).toBe("29:05");
+
+    const sharp = first.state;
+    sharp.energy = 10;
+    sharp.condition.endurance = 90;
+    sharp.condition.peak = 90;
+    sharp.condition.fatigue = 5;
+    const better = applyRun(sharp, "neighborhood-5k");
+    expect(better.lines[0]).toBe("Neighborhood 5K: 21:10. New PB!");
+    expect(better.state.records.fiveK).toBe("21:10");
+  });
+
+  it("lets coffee, Race IQ, and road shoes move the 5K clock", () => {
+    const base = fresh();
+    base.condition.endurance = 40;
+    base.condition.peak = 45;
+    base.condition.fatigue = 12;
+    const plain = applyRun(structuredClone(base), "neighborhood-5k");
+    expect(plain.lines[0]).toBe("Neighborhood 5K: 26:40. New PB!");
+
+    const caffeinated = structuredClone(base);
+    caffeinated.condition.coffeeNext = "boost";
+    const bumped = applyRun(caffeinated, "neighborhood-5k");
+    expect(bumped.lines[0]).toBe("Neighborhood 5K: 23:55. New PB!");
+    expect(bumped.state.condition.coffeeNext).toBeNull();
+    expect(bumped.state.condition.fatigue).toBe(base.condition.fatigue + 12);
+
+    const studied = structuredClone(base);
+    studied.raceIq = 8;
+    expect(applyRun(studied, "neighborhood-5k").lines[0]).toBe("Neighborhood 5K: 23:55. New PB!");
+
+    const geared = structuredClone(base);
+    geared.gear.equipped = "road";
+    expect(applyRun(geared, "neighborhood-5k").lines[0]).toBe("Neighborhood 5K: 23:55. New PB!");
+  });
+});
+
+describe("energy cost +1 bump", () => {
+  it("charges one more block than the previous build on paid activities", () => {
+    // Named constants for non-run spenders. Free kitchen / coffee / soft
+    // tissue stay at 0 and are covered elsewhere.
+    expect(SHIFT_ENERGY).toBe(2);
+    expect(CLINIC_TREATMENT_ENERGY).toBe(2);
+    expect(OBLIGATION_ENERGY).toBe(2);
+    expect(RUNS["easy-run"].slots).toBe(3);
+    expect(RUNS["long-run"].slots).toBe(4);
+    expect(RUNS.strength.slots).toBe(2);
+    expect(RUNS["neighborhood-walk"].slots).toBe(2);
+    expect(RACES["5k"].energy).toBe(3);
+    expect(RACES["10k"].energy).toBe(4);
+    expect(RACES.half.energy).toBe(5);
+    expect(RACES.marathon.energy).toBe(6);
+  });
+});
+
+describe("night runs", () => {
+  function eveningState() {
+    const state = fresh();
+    // Evening is slot 3. Enough energy for a 3-block night run.
+    state.calendar.slot = NIGHT_RUN_MIN_SLOT;
+    state.energy = 4;
+    return state;
+  }
+
+  it("gates night runs to Evening or Night and shows the warning", () => {
+    expect(NIGHT_RUN_MIN_SLOT).toBe(3);
+    const morning = fresh();
+    expect(isAfterDark(morning)).toBe(false);
+    expect(menuFor("park", morning).items.map((row) => row.action.id)).toContain("night-park");
+    const dayPark = menuFor("park", morning).items.find((row) => row.action.id === "night-park");
+    expect(dayPark.disabled).toBe(true);
+    expect(dayPark.detail).toMatch(/Only after dark/);
+    expect(applyRun(morning, "night-park").ok).toBe(false);
+
+    const night = eveningState();
+    expect(isAfterDark(night)).toBe(true);
+    const openPark = menuFor("park", night).items.find((row) => row.action.id === "night-park");
+    expect(openPark.disabled).toBe(false);
+    expect(openPark.detail).toMatch(/Night run: low visibility, higher injury risk/);
+    expect(applyRun(night, "night-park").ok).toBe(true);
+
+    const cityRow = menuFor("activity", night).items.find((row) => row.action.id === "night-city");
+    expect(cityRow.detail).toMatch(/Night run: low visibility/);
+  });
+
+  it("ranks night injury risk trail > park > city and above day easy runs", () => {
+    expect(NIGHT_RISK_TRAIL).toBeGreaterThan(NIGHT_RISK_PARK);
+    expect(NIGHT_RISK_PARK).toBeGreaterThan(NIGHT_RISK_CITY);
+    expect(nightRiskOf(RUNS["night-trail"])).toBe(NIGHT_RISK_TRAIL);
+    expect(nightRiskOf(RUNS["night-park"])).toBe(NIGHT_RISK_PARK);
+    expect(nightRiskOf(RUNS["night-city"])).toBe(NIGHT_RISK_CITY);
+    expect(nightRiskOf(RUNS["easy-run"])).toBe(0);
+
+    // Fresh runner, no other strikes: day easy stays clear, park night
+    // (2 strikes) lights sore, city night (1 strike) stays clear.
+    const calm = fresh();
+    expect(nextSoreness(calm, RUNS["easy-run"]).sore).toBe(false);
+    expect(nextSoreness(calm, RUNS["night-city"]).sore).toBe(false);
+    expect(nextSoreness(calm, RUNS["night-park"]).sore).toBe(true);
+    expect(nextSoreness(calm, RUNS["night-trail"]).sore).toBe(true);
+
+    // One extra strike (tired) makes city night sore too, and turns an
+    // already-sore park night into a blister path for trail.
+    const tired = fresh();
+    tired.condition.fatigue = 70;
+    expect(nextSoreness(tired, RUNS["night-city"]).sore).toBe(true);
+    expect(nextSoreness(tired, RUNS["easy-run"]).sore).toBe(false);
+  });
+
+  it("pays modest Mental Toughness so night work is worth the risk", () => {
+    expect(NIGHT_MENTAL_TRAIL).toBeGreaterThan(NIGHT_MENTAL_PARK);
+    expect(NIGHT_MENTAL_PARK).toBeGreaterThan(NIGHT_MENTAL_CITY);
+    const park = applyRun(eveningState(), "night-park");
+    expect(park.state.attributes.mental).toBe(NIGHT_MENTAL_PARK);
+    expect(park.state.xp.overall).toBeGreaterThan(RUNS["easy-run"].xp.overall);
+
+    const city = applyRun(eveningState(), "night-city");
+    expect(city.state.attributes.mental).toBe(NIGHT_MENTAL_CITY);
+
+    const mountain = eveningState();
+    mountain.progress.parkTrailRuns = 5;
+    mountain.xp.overall = xpToReachLevel(8);
+    mountain.gear.owned = ["starter", "trail"];
+    mountain.gear.equipped = "trail";
+    mountain.gear.miles.trail = 0;
+    expect(isMountainOpen(mountain)).toBe(true);
+    const trail = applyRun(mountain, "night-trail");
+    expect(trail.ok).toBe(true);
+    expect(trail.state.attributes.mental).toBe(NIGHT_MENTAL_TRAIL);
+    expect(trail.state.xp.trail).toBeGreaterThan(0);
   });
 });

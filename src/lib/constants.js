@@ -24,6 +24,47 @@ export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const MAX_ENERGY = 10;
 export const GEL_ENERGY = 1;
 export const GEL_NUTRITION = 12;
+/**
+ * Non-run activities that spend energy. Kept here so a future retune
+ * does not hunt through menus, shifts, and the clinic. Free things
+ * (meals, snacks, naps, sleep, shopping, soft tissue, blister care,
+ * sick visits, coffee) stay at 0 and are not listed.
+ *
+ * These used to cost 1. CJ was getting too many runs a day, so every
+ * paid activity went up by 1. A full 10-block day used to fit five
+ * easy runs (2 each); now it fits three (3 each), with 1 block left.
+ */
+export const SHIFT_ENERGY = 2;
+export const CLINIC_TREATMENT_ENERGY = 2;
+export const OBLIGATION_ENERGY = 2;
+/**
+ * Night runs (park, city street, mountain trail) only appear once the
+ * day has reached Evening. Slot 3 is Evening, 4–5 are Night. Morning
+ * through Afternoon stay daytime-only. See docs/NOTES.md "Night runs".
+ */
+export const NIGHT_RUN_MIN_SLOT = 3;
+/**
+ * Extra soreness strikes for night runs. nextSoreness adds these on
+ * top of the usual tired / hungry / worn / hard / hard-week checks.
+ * Poor visibility: city streets are the safest, park paths middling,
+ * mountain trail roots and rocks the riskiest. Order must stay
+ * trail > park > city so the tests can lock that ranking.
+ *
+ * A headlamp in the hat slot (HEADLAMP_HAT_ID in injuries.js) cuts these
+ * by HEADLAMP_NIGHT_RISK_CUT so night work is less punishing once you
+ * buy the light.
+ */
+export const NIGHT_RISK_CITY = 1;
+export const NIGHT_RISK_PARK = 2;
+export const NIGHT_RISK_TRAIL = 3;
+/**
+ * Modest Mental Toughness bumps so a night run is worth considering
+ * against its higher injury risk. Trail pays the most because it
+ * costs the most risk. XP bumps live on each RUNS row.
+ */
+export const NIGHT_MENTAL_CITY = 2;
+export const NIGHT_MENTAL_PARK = 3;
+export const NIGHT_MENTAL_TRAIL = 4;
 /** BPN gel on the grocery and Run Store lineup. Same pocket as other gels. */
 export const BPN_GEL_COST = 14;
 /** Protein shake. 0 energy. Eases fatigue and clears the sore flag. */
@@ -86,9 +127,14 @@ export const FLASK_RACE_BONUS = 2;
  * The others are the design for later maps: same kinds of buildings,
  * including a PT clinic and a coffee shop. Summit Hollow's clinic and
  * its coffee shop cost the most, the same idea as its store (higher
- * prices than every other city). The welcome sign reads name and motto.
- * Prices are coins. Shop names are original. They are not the real
- * cafes they are loosely inspired by, and they do not use those logos.
+ * prices than every other city). Blister care is the small dressing.
+ * It is priced under soft tissue in every town, and Summit Hollow is
+ * still the highest of those prices. A sick visit is the expensive
+ * cure for the rare morning illness; Brick City is 200 coins, and the
+ * other towns scale the same way treatment does (Summit Hollow highest).
+ * The welcome sign reads name and motto. Prices are coins. Shop names
+ * are original. They are not the real cafes they are loosely inspired
+ * by, and they do not use those logos.
  */
 export const CITIES = {
   "brick-city": {
@@ -96,7 +142,7 @@ export const CITIES = {
     name: "Brick City",
     motto: "Every Mile Lays a Brick",
     built: true,
-    clinic: { name: "Brick City PT", treatment: 22, tissue: 10 },
+    clinic: { name: "Brick City PT", treatment: 22, tissue: 10, blister: 8, sick: 200 },
     cafe: {
       // Display name only. The door id on the map is "cafe", and
       // brick-city-save-v1 does not store this string, so a rename
@@ -113,8 +159,8 @@ export const CITIES = {
     id: "ridgeview",
     name: "Ridgeview",
     motto: "The Ridge Keeps the Receipt",
-    built: false,
-    clinic: { name: "Ridgeview PT", treatment: 26, tissue: 12 },
+    built: true,
+    clinic: { name: "Ridgeview PT", treatment: 26, tissue: 12, blister: 10, sick: 240 },
     cafe: {
       name: "Good Neighbor Roasting",
       pastry: "Garden crumb cake",
@@ -129,7 +175,7 @@ export const CITIES = {
     name: "Lakeport",
     motto: "Hold the Pace Through the Streets",
     built: false,
-    clinic: { name: "Lakeport PT", treatment: 24, tissue: 11 },
+    clinic: { name: "Lakeport PT", treatment: 24, tissue: 11, blister: 9, sick: 220 },
     cafe: {
       name: "Inkline Coffee Bar",
       pastry: "Rosemary maple bar",
@@ -145,7 +191,7 @@ export const CITIES = {
     name: "Mesa Verde Flats",
     motto: "Long Miles, Short Shade",
     built: false,
-    clinic: { name: "Mesa Verde PT", treatment: 20, tissue: 9 },
+    clinic: { name: "Mesa Verde PT", treatment: 20, tissue: 9, blister: 7, sick: 180 },
     cafe: {
       name: "Teal & Butter Bakeshop",
       pastry: "Lemon meringue croissant",
@@ -160,8 +206,8 @@ export const CITIES = {
     id: "flatland",
     name: "Flatland",
     motto: "Last One Standing",
-    built: false,
-    clinic: { name: "Flatland PT", treatment: 18, tissue: 8 },
+    built: true,
+    clinic: { name: "Flatland PT", treatment: 18, tissue: 8, blister: 6, sick: 160 },
     cafe: {
       name: "Captain's 43rd Bakery",
       pastry: "Cinnamon roll",
@@ -177,7 +223,7 @@ export const CITIES = {
     name: "Summit Hollow",
     motto: "Nothing Left but the Work",
     built: false,
-    clinic: { name: "Summit Hollow PT", treatment: 40, tissue: 20 },
+    clinic: { name: "Summit Hollow PT", treatment: 40, tissue: 20, blister: 16, sick: 360 },
     cafe: {
       name: "Old Post Books & Coffee",
       pastry: "Window nook bun",
@@ -255,6 +301,15 @@ export const LOW_NUTRITION = 40;
 export const POOR_SLEEP_FATIGUE = 80;
 /** When only one of fuel/sleep is bad, a roll under this bonks (unless you packed a gel). */
 export const BONK_CHANCE = 0.45;
+
+/**
+ * Race unlock levels. Easy to retune without hunting through unlocks.js.
+ * Half at 15: after the 5K and 10K, you still need a real training block
+ * before 13.1 miles. Marathon at 20: the big milestone after the half,
+ * not something you stumble into the week you unlock it.
+ */
+export const HALF_UNLOCK_LEVEL = 15;
+export const MARATHON_UNLOCK_LEVEL = 20;
 
 /** Detraining stays off for the first two days without a run. */
 export const DETRAIN_FREE_DAYS = 2;

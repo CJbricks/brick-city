@@ -15,10 +15,21 @@
  * also unlocks the audio clock in that same turn, which is what phones
  * require before any note can play.
  *
+ * The Run Store racks are the same menu, with a back stack. B closes
+ * the top menu only, so a model detail returns to the brand, and the
+ * brand returns to the style. Left and right switch the category tabs
+ * (Trail, Marathon, Backyard, and the same idea for belts and gels).
+ * That is how a long shelf stays usable on a phone.
+ *
  * The only city-plaque interaction is the welcome post beside Home.
  * Pressing A on it opens the city name and motto. The HOME / GROCERY
  * boards are paint. The 5K board and the TRACK name are not: town.js
- * marks those tiles as the track, so A opens the workout menu.
+ * marks those tiles as the track, so A opens the workout menu. The
+ * activity board in the square is the same kind of button. Its mat
+ * and its post both open the neighborhood runs.
+ *
+ * "Nick Names" on the system menu opens a temporary cheat text box
+ * (CheatInput + src/lib/cheats.js). Delete those when the codes go.
  */
 
 "use client";
@@ -40,36 +51,46 @@ import {
   travelSpawn,
 } from "@/components/game/Panels";
 import { TouchControls } from "@/components/game/TouchControls";
-import { CITY_SIGNS, PLACES, placeIsLocked, signCopy } from "@/game/town";
+import { CheatInput } from "@/components/game/CheatInput";
+import { CITY_SIGNS, placeIsLocked, placesFor, signCopy, buildActiveWorld } from "@/game/town";
+import { cityById } from "@/lib/constants";
+import { hasWatch } from "@/lib/watches";
+import { segmentMenuLines } from "@/lib/segments";
 import {
   acknowledgeWeek,
-  carryKindItems,
   chatLines,
   closetItems,
-  fuelShopItems,
-  hatShopItems,
   jobScript,
   menuFor,
-  nutritionCategoryItems,
   perform,
-  productDetail,
-  shoeCategoryItems,
-  shoeStyleItems,
-  sockShopItems,
+  presentShop,
   sponsorMenuItems,
+  streetRaceChat,
 } from "@/lib/activities";
+import { applyCheatCode } from "@/lib/cheats";
+import { isTextEntryFocus, shouldIgnoreGameHotkey } from "@/lib/keyboard";
 import { describeNeeds, isMountainOpen, mountainStatus } from "@/lib/unlocks";
 import { applyForage, forageArea } from "@/lib/forage";
+import { ratesFor } from "@/lib/clinic";
 import { writeSave } from "@/lib/save";
 import { CONFETTI_MS } from "@/game/confetti";
 
-function systemItems(soundOn) {
-  return [
+function systemItems(soundOn, game) {
+  const items = [
     { label: "Runner status", detail: "Meters, attributes, gear, sponsors", action: { type: "open-status" } },
     { label: "Sponsors", detail: "Shoe, nutrition, and gear deals", action: { type: "open-sponsors" } },
     { label: "This week", detail: "Miles, races, old summaries", action: { type: "open-week" } },
-    { label: "Closet", detail: "Shoes, socks, hats, fuel", action: { type: "open-gear" } },
+    { label: "Closet", detail: "Shoes, socks, hats, fuel, watches", action: { type: "open-gear" } },
+    { label: "Segments", detail: "PRs vs Local Legend times", action: { type: "open-segments" } },
+  ];
+  if (hasWatch(game)) {
+    items.push({ label: "GPS map", detail: "Watch overview of this town", action: { type: "open-gps" } });
+  }
+  items.push(
     { label: "How to play", detail: "Buttons", action: { type: "open-help" } },
+    // Developer testing codes. Easy to delete: see docs/NOTES.md
+    // "Cheat codes (Nick Names)" and src/lib/cheats.js.
+    { label: "Nick Names", detail: "Type a code", action: { type: "open-cheats" }, testId: "nick-names" },
     {
       label: soundOn ? "Sound: On" : "Sound: Off",
       detail: "Press M",
@@ -78,7 +99,8 @@ function systemItems(soundOn) {
     },
     { label: "Save game", detail: "This browser", action: { type: "save" } },
     { label: "Title screen", detail: "Leave the town", action: { type: "title" } },
-  ];
+  );
+  return items;
 }
 
 export function PlayScreen({ game, setGame, onTitle }) {
@@ -111,7 +133,7 @@ export function PlayScreen({ game, setGame, onTitle }) {
         // One roll per new tall-grass tile. The panel freezes walking,
         // which is the GBC "You found" stop. A day at the cap rolls nothing.
         if (panelRef.current || gameRef.current.pendingSummary) return;
-        const area = forageArea(tile.tx, tile.ty);
+        const area = forageArea(tile.tx, tile.ty, gameRef.current);
         if (!area) return;
         const result = applyForage(gameRef.current, area, Math.random);
         if (!result.found) return;
@@ -157,6 +179,13 @@ export function PlayScreen({ game, setGame, onTitle }) {
   }
 
   function commit(next, lines, nextTicker, extra = {}) {
+    // Fast travel / road arrival writes a new position and mapId. Move the
+    // Pixi camera there and force a map rebuild on the next frame.
+    if (next?.position && (next.mapId !== gameRef.current?.mapId
+      || next.position.x !== gameRef.current?.position?.x
+      || next.position.y !== gameRef.current?.position?.y)) {
+      worldRef.current?.travelTo(next.position);
+    }
     setGame(next);
     if (nextTicker) setTicker(nextTicker);
     // Confetti is a timer in the town ticker, not a menu. Input still works.
@@ -195,6 +224,21 @@ export function PlayScreen({ game, setGame, onTitle }) {
       });
       return;
     }
+    if (result.needsBackyard) {
+      setGame(result.state);
+      setPanel({
+        type: "dialogue",
+        speaker: result.speaker || "Yard bell",
+        pages: result.lines,
+        index: Math.max(0, (result.lines?.length || 1) - 1),
+        choices: [
+          { id: "backyard-continue", label: "Continue another loop" },
+          { id: "backyard-stop", label: "Stop here" },
+        ],
+        choiceIndex: 0,
+      });
+      return;
+    }
     const music = action.type === "rival" ? "battle" : action.type === "race" ? "race" : null;
     commit(result.state, result.lines, result.ticker, {
       celebrate: result.celebrate,
@@ -216,6 +260,26 @@ export function PlayScreen({ game, setGame, onTitle }) {
       return;
     }
     const action = item.action || {};
+    // Sick visit costs Peak as well as coins. Confirm before charging
+    // so a mis-tap does not wipe sharpness. The rule function still
+    // refuses (and keeps the coins) if you are healthy or broke.
+    if (action.type === "clinic-sick") {
+      const rates = ratesFor(currentState());
+      setPanel({
+        type: "dialogue",
+        speaker: "PT Clinic",
+        pages: [
+          `Sick visit. ${rates.sick} coins. Clears the sickness so you can run, but Peak Fitness drops hard (90%). Proceed?`,
+        ],
+        index: 0,
+        choices: [
+          { id: "clinic-sick-yes", label: "Yes" },
+          { id: "clinic-sick-no", label: "Not now" },
+        ],
+        choiceIndex: 0,
+      });
+      return;
+    }
     if (action.type === "open-status") {
       setPanel({ type: "status" });
       return;
@@ -226,6 +290,37 @@ export function PlayScreen({ game, setGame, onTitle }) {
     }
     if (action.type === "open-help") {
       setPanel({ type: "help" });
+      return;
+    }
+    if (action.type === "open-cheats") {
+      setPanel({ type: "cheat", value: "" });
+      return;
+    }
+    if (action.type === "open-segments") {
+      const state = currentState();
+      const pages = hasWatch(state)
+        ? segmentMenuLines(state)
+        : ["Segments need a running watch. Find one in Ridgeview tall grass (and later towns)."];
+      setPanel({
+        type: "dialogue",
+        speaker: "Segments",
+        pages: pages.length ? pages : ["No segments logged yet."],
+        index: 0,
+      });
+      return;
+    }
+    if (action.type === "open-gps") {
+      const state = currentState();
+      if (!hasWatch(state)) {
+        setPanel({
+          type: "dialogue",
+          speaker: "GPS",
+          pages: ["No running watch equipped. Find one in Ridgeview tall grass."],
+          index: 0,
+        });
+        return;
+      }
+      setPanel({ type: "map", index: 0, gps: true });
       return;
     }
     if (action.type === "toggle-sound") {
@@ -240,88 +335,21 @@ export function PlayScreen({ game, setGame, onTitle }) {
       setPanel({ type: "list", title: "Sponsors", items: sponsorMenuItems(currentState()), index: 0, testId: "sponsors" });
       return;
     }
-    if (action.type === "back") {
-      setPanel(panelRef.current?.back || null);
-      return;
-    }
-    if (action.type === "inspect") {
-      const detail = productDetail(currentState(), action.kind, action.id);
+    // Shop racks, brand pages, pages, and item detail all come from
+    // presentShop. replace keeps the menu under this one as Back, which
+    // is what a category tab and a page button should do.
+    const shop = presentShop(action, currentState());
+    if (shop) {
+      const current = panelRef.current;
       setPanel({
         type: "list",
-        title: detail.title,
-        intro: detail.intro,
-        items: detail.items,
+        title: shop.title,
+        intro: shop.intro,
+        items: shop.items,
+        tabs: shop.tabs || null,
         index: 0,
-        testId: "item-detail",
-        back: panelRef.current,
-      });
-      return;
-    }
-    if (action.type === "open-shoe-categories" || action.type === "open-shop") {
-      setPanel({ type: "list", title: "Shoes", items: shoeCategoryItems(), index: 0, testId: "shoe-categories", back: panelRef.current });
-      return;
-    }
-    if (action.type === "open-shop-style") {
-      const titles = { trail: "Trail shoes", road: "Marathon shoes", versatile: "Backyard Ultra" };
-      setPanel({
-        type: "list",
-        title: titles[action.style] || "Shoes",
-        items: shoeStyleItems(currentState(), action.style),
-        index: 0,
-        testId: "shoe-style",
-        back: panelRef.current,
-      });
-      return;
-    }
-    if (action.type === "open-carry-kind" || action.type === "open-carry-shop") {
-      const kind = action.kind === "vest" ? "vest" : action.type === "open-carry-shop" ? null : "belt";
-      if (!kind) {
-        setPanel({
-          type: "list",
-          title: "Belts & vests",
-          items: [
-            { label: "Belts", detail: "+5 max nutrition", action: { type: "open-carry-kind", kind: "belt" } },
-            { label: "Vests", detail: "+10 max nutrition", action: { type: "open-carry-kind", kind: "vest" } },
-          ],
-          index: 0,
-          back: panelRef.current,
-        });
-        return;
-      }
-      setPanel({
-        type: "list",
-        title: kind === "vest" ? "Vests" : "Belts",
-        items: carryKindItems(currentState(), kind),
-        index: 0,
-        testId: kind === "vest" ? "vest-shop" : "belt-shop",
-        back: panelRef.current,
-      });
-      return;
-    }
-    if (action.type === "open-socks") {
-      setPanel({ type: "list", title: "Socks", items: sockShopItems(currentState()), index: 0, testId: "sock-shop", back: panelRef.current });
-      return;
-    }
-    if (action.type === "open-hats") {
-      setPanel({ type: "list", title: "Hats", items: hatShopItems(currentState()), index: 0, testId: "hat-shop", back: panelRef.current });
-      return;
-    }
-    if (action.type === "open-nutrition" || action.type === "open-gels") {
-      const page = action.type === "open-gels"
-        ? { title: "Gels", items: fuelShopItems(currentState(), "gel"), testId: "gel-shop" }
-        : { title: "Nutrition", items: nutritionCategoryItems(), testId: "nutrition-shop" };
-      setPanel({ type: "list", title: page.title, items: page.items, index: 0, testId: page.testId, back: panelRef.current });
-      return;
-    }
-    if (action.type === "open-fuel") {
-      const titles = { gel: "Gels", shake: "Shakes", flask: "Soft flasks" };
-      setPanel({
-        type: "list",
-        title: titles[action.kind] || "Fuel",
-        items: fuelShopItems(currentState(), action.kind),
-        index: 0,
-        testId: "fuel-shop",
-        back: panelRef.current,
+        testId: shop.testId,
+        back: action.replace ? (current?.back || null) : current,
       });
       return;
     }
@@ -366,9 +394,10 @@ export function PlayScreen({ game, setGame, onTitle }) {
     // CITY_SIGNS, and its tile is no longer in the interact grid, so
     // this branch cannot fire for the old copies.
     if (String(id).startsWith("sign-")) {
-      const sign = CITY_SIGNS.find((item) => item.id === id);
+      const world = buildActiveWorld(currentState());
+      const sign = (world.signs || CITY_SIGNS).find((item) => item.id === id);
       if (!sign) return;
-      const copy = signCopy();
+      const copy = signCopy(world.info || cityById(currentState().city));
       setPanel({ type: "dialogue", speaker: copy.speaker, pages: copy.lines, index: 0 });
       return;
     }
@@ -388,6 +417,21 @@ export function PlayScreen({ game, setGame, onTitle }) {
       });
       return;
     }
+    // Tess / Kit / Otto / Mara: optional street races + rematch timer.
+    const street = streetRaceChat(id, currentState());
+    if (street) {
+      setPanel({
+        type: "dialogue",
+        speaker: street.speaker,
+        pages: street.lines,
+        index: 0,
+        choices: street.choices,
+        choiceIndex: 0,
+        opponentId: street.opponentId,
+        music: street.canRace ? "battle" : null,
+      });
+      return;
+    }
     const menu = menuFor(id, currentState());
     if (menu) {
       setPanel({
@@ -401,7 +445,7 @@ export function PlayScreen({ game, setGame, onTitle }) {
       });
       return;
     }
-    const chat = chatLines(id);
+    const chat = chatLines(id, currentState());
     if (chat) {
       setPanel({ type: "dialogue", speaker: chat.speaker, pages: chat.lines, index: 0 });
     }
@@ -414,8 +458,24 @@ export function PlayScreen({ game, setGame, onTitle }) {
       run({ type: "shift", job: current.jobId, choice: choice.id });
       return;
     }
+    if (choice.id === "clinic-sick-yes") {
+      run({ type: "clinic-sick" });
+      return;
+    }
     if (choice.id === "race") {
       setPanel({ type: "race", id: "rival" });
+      return;
+    }
+    if (choice.id === "street-race" && current.opponentId) {
+      run({ type: "street-race", id: current.opponentId });
+      return;
+    }
+    if (choice.id === "backyard-continue") {
+      run({ type: "backyard-loop", choice: "continue" });
+      return;
+    }
+    if (choice.id === "backyard-stop") {
+      run({ type: "backyard-loop", choice: "stop" });
       return;
     }
     setPanel(null);
@@ -431,11 +491,22 @@ export function PlayScreen({ game, setGame, onTitle }) {
       });
       return;
     }
-    const spawn = travelSpawn(place);
+    const spawn = travelSpawn(place, gameRef.current);
     worldRef.current?.travelTo(spawn);
     const pos = worldRef.current?.getPosition() || spawn;
     setGame({ ...gameRef.current, position: pos });
     setPanel(null);
+  }
+
+  function submitCheat(raw) {
+    const result = applyCheatCode(currentState(), raw);
+    setGame(result.state);
+    setPanel({
+      type: "dialogue",
+      speaker: "Nick Names",
+      pages: [result.message],
+      index: 0,
+    });
   }
 
   function pressA() {
@@ -447,6 +518,10 @@ export function PlayScreen({ game, setGame, onTitle }) {
     if (!current) {
       const hit = worldRef.current?.interact();
       if (hit) openLocation(hit);
+      return;
+    }
+    if (current.type === "cheat") {
+      submitCheat(current.value || "");
       return;
     }
     if (current.type === "dialogue") {
@@ -476,7 +551,8 @@ export function PlayScreen({ game, setGame, onTitle }) {
       return;
     }
     if (current.type === "map") {
-      tryTravel(PLACES[current.index] || PLACES[0]);
+      const places = placesFor(gameRef.current);
+      tryTravel(places[current.index] || places[0]);
       return;
     }
     setPanel(null);
@@ -484,8 +560,6 @@ export function PlayScreen({ game, setGame, onTitle }) {
 
   function pressB() {
     if (panelRef.current?.back) {
-      // Shop pages stack. B returns one page, so a wrong shoe does not
-      // dump you on the sidewalk and make you walk back into the store.
       setPanel(panelRef.current.back);
       return;
     }
@@ -499,6 +573,24 @@ export function PlayScreen({ game, setGame, onTitle }) {
   function moveSelection(dir) {
     const current = panelRef.current;
     if (!current) return;
+    if (current.type === "list" && current.tabs?.length && (dir === "left" || dir === "right")) {
+      const tabs = current.tabs;
+      const at = Math.max(0, tabs.findIndex((tab) => tab.active));
+      const next = tabs[(at + (dir === "right" ? 1 : -1) + tabs.length) % tabs.length];
+      const shop = presentShop(next.action, currentState());
+      if (!shop) return;
+      setPanel({
+        type: "list",
+        title: shop.title,
+        intro: shop.intro,
+        items: shop.items,
+        tabs: shop.tabs || null,
+        index: 0,
+        testId: shop.testId,
+        back: current.back || null,
+      });
+      return;
+    }
     const delta = dir === "up" ? -1 : dir === "down" ? 1 : 0;
     if (!delta) return;
     if (current.type === "list") {
@@ -532,7 +624,7 @@ export function PlayScreen({ game, setGame, onTitle }) {
   }
 
   function openMenu() {
-    setPanel({ type: "list", title: "Menu", items: systemItems(soundOn), index: 0 });
+    setPanel({ type: "list", title: "Menu", items: systemItems(soundOn, gameRef.current), index: 0 });
   }
 
   useLayoutEffect(() => {
@@ -543,7 +635,7 @@ export function PlayScreen({ game, setGame, onTitle }) {
     // can be one toggle behind; the keyboard should see the same row
     // the screen is showing.
     panelRef.current = panel?.type === "list" && panel.title === "Menu"
-      ? { ...panel, items: systemItems(soundOn) }
+      ? { ...panel, items: systemItems(soundOn, gameRef.current) }
       : panel;
     actions.current = { pressA, pressB, moveSelection, openMap, openInventory };
   });
@@ -564,6 +656,25 @@ export function PlayScreen({ game, setGame, onTitle }) {
       // and this call covers a handler that preventDefault's the key
       // before that capture listener was installed.
       unlockAudio();
+      // Why: WASD / Z / X / P / I must not steal keys from Nick Names.
+      // Mute (M) uses the same shouldIgnoreGameHotkey guard in audio.
+      if (panelRef.current?.type === "cheat") {
+        // Escape always cancels. X is B only when the field is not focused,
+        // so every letter A–Z (including X and M) stays typeable while typing.
+        if (event.code === "Escape") {
+          event.preventDefault();
+          if (!event.repeat) actions.current.pressB();
+        } else if (event.code === "KeyX" && !isTextEntryFocus(document)) {
+          event.preventDefault();
+          if (!event.repeat) actions.current.pressB();
+        }
+        worldRef.current?.clearHeld();
+        return;
+      }
+      if (shouldIgnoreGameHotkey(document)) {
+        worldRef.current?.clearHeld();
+        return;
+      }
       const dir = dirs[event.code];
       if (dir) {
         event.preventDefault();
@@ -598,6 +709,12 @@ export function PlayScreen({ game, setGame, onTitle }) {
       }
     };
     const onUp = (event) => {
+      // Same text-entry / cheat guard as onDown so a held WASD key does
+      // not keep walking after focus moves into the Nick Names field.
+      if (shouldIgnoreGameHotkey(document) || panelRef.current?.type === "cheat") {
+        worldRef.current?.clearHeld();
+        return;
+      }
       const dir = dirs[event.code];
       if (dir) worldRef.current?.setDirection(dir, false);
     };
@@ -630,11 +747,15 @@ export function PlayScreen({ game, setGame, onTitle }) {
               title={panel.title}
               intro={panel.intro}
               introTestId={panel.introTestId}
-              items={panel.title === "Menu" ? systemItems(soundOn) : panel.items}
+              items={panel.title === "Menu" ? systemItems(soundOn, game) : panel.items}
+              tabs={panel.tabs}
               index={panel.index}
               testId={panel.testId}
+              // A tab is already an action. activate reads item.action, so the
+              // click has to wrap it or the store says nothing happens.
+              onTab={(tabAction) => activate({ action: { ...tabAction, replace: true } })}
               onPick={(itemIndex) => {
-                const items = panel.title === "Menu" ? systemItems(soundOn) : panel.items;
+                const items = panel.title === "Menu" ? systemItems(soundOn, game) : panel.items;
                 activate(items[itemIndex]);
               }}
             />
@@ -661,7 +782,8 @@ export function PlayScreen({ game, setGame, onTitle }) {
             <MapView
               game={game}
               index={panel.index}
-              onHover={(index) => setPanel({ type: "map", index })}
+              gps={Boolean(panel.gps)}
+              onHover={(index) => setPanel({ ...panel, index })}
               onTravel={tryTravel}
               onSave={saveFromMap}
               saveNote={mapNote}
@@ -674,6 +796,14 @@ export function PlayScreen({ game, setGame, onTitle }) {
               onHover={(choiceIndex) => setPanel({ ...panel, choiceIndex })}
               onEat={() => run({ ...panel.action, choice: "eat" }, panel.roll)}
               onDecline={() => run({ ...panel.action, choice: "decline" }, panel.roll)}
+            />
+          ) : null}
+          {panel?.type === "cheat" ? (
+            <CheatInput
+              value={panel.value || ""}
+              onChange={(value) => setPanel({ ...panel, value })}
+              onConfirm={submitCheat}
+              onCancel={() => setPanel(null)}
             />
           ) : null}
           {panel?.type === "status" ? (

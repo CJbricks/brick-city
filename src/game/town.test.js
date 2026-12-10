@@ -8,12 +8,20 @@
  * and it refuses a fence that shares a tile with a sign or the gate.
  * It also presses A on the 5K board and the TRACK name: the tile under
  * you, and every neighbor facing the sign, has to open the track.
+ * The activity board in the square is the same kind of check: the post
+ * is solid, the mat is walkable, and A opens it without cutting a path.
+ *
+ * Town road networks: every asphalt tile must sit on the walkable path
+ * that reaches a door, depot, or exit. That is what catches leftover
+ * strips from stampCoreTown's old full-grid pass on Ridgeview/Flatland.
  */
 
 import { describe, expect, it } from "vitest";
 import { createNewGame } from "@/lib/activities";
 import { paintActivationPads, sceneryLayout, tilesTouchedBy } from "@/game/art";
-import { COLS, DIR, ROWS, TRACK_GATE, TRACK_SIGN_TILES, UNBUILT_CITIES, activationTiles, buildWorld, canReach, cityMaps, entranceAt, footBlocked, homeSpawn, isBlocked, lookupInteract, noteArrival, PLACES, TILE, signCopy, trackLaneTiles, unreachableTiles, worldPixelSize } from "@/game/town";
+import { ACTIVITY_BOARD, BUILDINGS, COLS, DIR, LANDMARKS, ROWS, TOWN_MAP_COLS, TOWN_MAP_ROWS, TRACK_GATE, TRACK_SIGN_TILES, UNBUILT_CITIES, activationTiles, buildWorld, canReach, cityMaps, entranceAt, footBlocked, homeSpawn, isBlocked, lookupInteract, nearestWalkableTile, noteArrival, PLACES, TILE, safePlayerPosition, signCopy, trackLaneTiles, unreachableTiles, worldPixelSize } from "@/game/town";
+import { buildFlatlandWorld } from "@/game/maps/flatland";
+import { buildRidgeviewWorld } from "@/game/maps/ridgeview";
 import { cafeRates, clinicRates } from "@/lib/constants";
 import { xpToReachLevel } from "@/lib/xp";
 import { deserialize } from "@/lib/save";
@@ -33,9 +41,52 @@ function citySignsOnMap(world) {
 }
 
 describe("town paths", () => {
-  it("draws the town at 32px tiles", () => {
+  it("draws the town at 32px tiles on the standard ~2× town footprint", () => {
     expect(TILE).toBe(32);
+    // Old map was 48×46. This size is what future towns should copy.
+    expect(TOWN_MAP_COLS).toBe(72);
+    expect(TOWN_MAP_ROWS).toBe(66);
+    expect(COLS).toBe(TOWN_MAP_COLS);
+    expect(ROWS).toBe(TOWN_MAP_ROWS);
     expect(worldPixelSize()).toEqual({ width: COLS * 32, height: ROWS * 32 });
+    expect(COLS * ROWS).toBeGreaterThan(48 * 46 * 1.9);
+  });
+
+  it("nudges a blocked save position to the nearest walkable tile", () => {
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = buildWorld(state);
+    // Pixel (16, 16) is tile (0, 0), a border tree. Resume must not trap
+    // the runner; nearest open ground is fine (town square is fallback).
+    state.position = { x: 16, y: 16, facing: "up" };
+    const safe = safePlayerPosition(state, world);
+    const tx = Math.floor(safe.x / TILE);
+    const ty = Math.floor(safe.y / TILE);
+    expect(isBlocked(world, tx, ty)).toBe(false);
+    const near = nearestWalkableTile(world, 0, 0);
+    expect(near).not.toBeNull();
+    expect({ tx, ty }).toEqual(near);
+  });
+
+  it("nudges a former-road tile to nearby walkable ground", () => {
+    // Simulates a save that stood on asphalt later turned into grass.
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = buildWorld(state);
+    // Force a blocked tile that has walkable neighbors (inside a building).
+    const door = BUILDINGS.find((b) => b.id === "home");
+    const blockedTx = door.x + 1;
+    const blockedTy = door.y + 1;
+    expect(isBlocked(world, blockedTx, blockedTy)).toBe(true);
+    state.position = {
+      x: (blockedTx + 0.5) * TILE,
+      y: (blockedTy + 0.5) * TILE,
+      facing: "down",
+    };
+    const safe = safePlayerPosition(state, world);
+    const tx = Math.floor(safe.x / TILE);
+    const ty = Math.floor(safe.y / TILE);
+    expect(isBlocked(world, tx, ty)).toBe(false);
+    // Should be close — not a teleport across the whole map.
+    expect(Math.abs(tx - blockedTx) + Math.abs(ty - blockedTy)).toBeLessThanOrEqual(6);
   });
 
   it("starts at home on a walkable tile and can reach every place", () => {
@@ -360,6 +411,34 @@ describe("track sign interaction", () => {
   });
 });
 
+describe("activity board", () => {
+  it("stands in the square on a gold mat without blocking the walk", () => {
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = buildWorld(state);
+    const home = homeSpawn();
+    const origin = { tx: Math.floor(home.x / TILE), ty: Math.floor(home.y / TILE) };
+    const { kiosk, mat, id } = ACTIVITY_BOARD;
+    expect(isBlocked(world, kiosk.tx, kiosk.ty)).toBe(true);
+    expect(isBlocked(world, mat.tx, mat.ty)).toBe(false);
+    expect(world.interact[kiosk.ty][kiosk.tx]).toBe(id);
+    expect(world.interact[mat.ty][mat.tx]).toBe(id);
+    expect(canReach(world, origin, mat)).toBe(true);
+    expect(unreachableTiles(world, origin)).toEqual([]);
+    expectSignOpens(world, mat, id);
+    expectSignOpens(world, kiosk, id);
+    expect(entranceAt(mat.tx, mat.ty)).toBeNull();
+
+    const pads = activationTiles(world);
+    expect(pads).toContainEqual({ tx: mat.tx, ty: mat.ty, id });
+    expect(pads.some((pad) => pad.tx === kiosk.tx && pad.ty === kiosk.ty)).toBe(false);
+
+    const scene = sceneryLayout();
+    const painted = scene.signs.find((sign) => sign.id === "activity");
+    expect(tilesTouchedBy(painted)).toEqual([kiosk]);
+    expect(lookupInteract(world, 15, 13, "down")).toBe("chat-bram");
+  });
+});
+
 describe("activation mats", () => {
   it("paints a pad on every tile you can stand on to press A, and nowhere else", () => {
     const world = buildWorld(createNewGame({ name: "Ada", gender: "female" }));
@@ -471,5 +550,170 @@ describe("track gate and signs", () => {
         walkFeet(world, center(lane), center(next));
       }
     }
+  });
+});
+
+describe("community garden and building doors", () => {
+  it("keeps the garden gate path open and the mat reachable from home", () => {
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = buildWorld(state);
+    const home = homeSpawn();
+    const origin = { tx: Math.floor(home.x / TILE), ty: Math.floor(home.y / TILE) };
+    const garden = PLACES.find((place) => place.id === "garden");
+    expect(garden).toMatchObject({ tx: 52, ty: 13 });
+    // Gate path through the beds. A landmark on these tiles would seal the gate.
+    for (const tile of [{ tx: 52, ty: 12 }, { tx: 52, ty: 11 }, { tx: 52, ty: 10 }, { tx: 51, ty: 12 }]) {
+      expect(isBlocked(world, tile.tx, tile.ty), tileKey(tile)).toBe(false);
+      expect(
+        LANDMARKS.some(
+          (mark) =>
+            tile.tx >= mark.tx
+            && tile.tx < mark.tx + mark.w
+            && tile.ty >= mark.ty
+            && tile.ty < mark.ty + mark.h,
+        ),
+        `landmark covers gate ${tileKey(tile)}`,
+      ).toBe(false);
+    }
+    expect(isBlocked(world, garden.tx, garden.ty)).toBe(false);
+    expect(canReach(world, origin, garden)).toBe(true);
+    expect(lookupInteract(world, garden.tx, garden.ty, garden.facing)).toBe("garden");
+    // Pia stays east of the mat so facing down on the mat still opens garden.
+    expect(lookupInteract(world, garden.tx, garden.ty, "down")).toBe("garden");
+
+    const beds = LANDMARKS.filter((mark) => mark.id.startsWith("garden"));
+    expect(beds.length).toBeGreaterThanOrEqual(7);
+    for (const mark of beds) {
+      expect(isBlocked(world, mark.tx, mark.ty), mark.id).toBe(true);
+    }
+  });
+
+  it("still reaches every building door after the detail pass", () => {
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const world = buildWorld(state);
+    const home = homeSpawn();
+    const origin = { tx: Math.floor(home.x / TILE), ty: Math.floor(home.y / TILE) };
+    // Building.door is often the last blocked brick of the wall. The
+    // walkable mat is the matching PLACES tile in front of it.
+    for (const building of BUILDINGS) {
+      expect(world.interact[building.door.y][building.door.x], building.id).toBe(building.id);
+      const mat = PLACES.find((place) => place.id === building.id);
+      expect(mat, building.id).toBeTruthy();
+      expect(isBlocked(world, mat.tx, mat.ty), building.id).toBe(false);
+      expect(canReach(world, origin, mat), building.id).toBe(true);
+    }
+  });
+
+  it("keeps Ridgeview and Flatland doors reachable with their garden props", () => {
+    const state = createNewGame({ name: "Ada", gender: "female" });
+    const ridge = buildRidgeviewWorld(state);
+    const flat = buildFlatlandWorld();
+    for (const world of [ridge, flat]) {
+      const home = world.places.find((place) => place.id === "home");
+      const origin = { tx: home.tx, ty: home.ty };
+      expect(isBlocked(world, origin.tx, origin.ty), world.id).toBe(false);
+      for (const place of world.places) {
+        expect(isBlocked(world, place.tx, place.ty), `${world.id}:${place.id}`).toBe(false);
+        expect(canReach(world, origin, place), `${world.id}:${place.id}`).toBe(true);
+      }
+      for (const building of world.buildings) {
+        // Door brick stays solid; the matching place mat is the stand tile.
+        expect(world.interact[building.door.y][building.door.x], `${world.id}:${building.id}`).toBe(building.id);
+      }
+    }
+    // Flatland's yard spur stays open to the practice yard mat.
+    const yard = flat.places.find((place) => place.id === "yard");
+    expect(yard).toBeTruthy();
+    expect(isBlocked(flat, yard.tx, yard.ty)).toBe(false);
+  });
+});
+
+/**
+ * Road tiles ("r") must belong to the walkable network that reaches a
+ * door mat, the depot, a trailhead/park/track/yard, or a road exit.
+ * That catches orphan asphalt left by stampCoreTown's old full-grid pass.
+ */
+function roadNetworkAnchors(world) {
+  const ids = new Set([
+    "home", "grocery", "gym", "store", "clinic", "cafe",
+    "depot", "park", "track", "mountain", "yard",
+    "road-exit", "garden", "library", "kiln", "club", "activity",
+  ]);
+  return world.places.filter((place) => ids.has(place.id));
+}
+
+function tilesReachableFrom(world, seeds) {
+  const seen = new Set();
+  const queue = [];
+  for (const seed of seeds) {
+    if (isBlocked(world, seed.tx, seed.ty)) continue;
+    const key = `${seed.tx},${seed.ty}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    queue.push({ tx: seed.tx, ty: seed.ty });
+  }
+  while (queue.length) {
+    const current = queue.shift();
+    for (const [dx, dy] of Object.values(DIR)) {
+      const tx = current.tx + dx;
+      const ty = current.ty + dy;
+      const key = `${tx},${ty}`;
+      if (seen.has(key) || isBlocked(world, tx, ty)) continue;
+      seen.add(key);
+      queue.push({ tx, ty });
+    }
+  }
+  return seen;
+}
+
+describe("town road networks", () => {
+  for (const map of cityMaps()) {
+    it(`keeps every ${map.info.name} road tile on a path that touches a door, depot, or exit`, () => {
+      const world = map.build(createNewGame({ name: "Ada", gender: "female" }));
+      const anchors = roadNetworkAnchors(world);
+      expect(anchors.length, world.id).toBeGreaterThan(0);
+      const connected = tilesReachableFrom(world, anchors);
+      const orphanRoads = [];
+      for (let ty = 0; ty < world.ground.length; ty += 1) {
+        for (let tx = 0; tx < world.ground[ty].length; tx += 1) {
+          if (world.ground[ty][tx] !== "r") continue;
+          // An NPC or landmark standing on asphalt is not walkable; skip it.
+          if (isBlocked(world, tx, ty)) continue;
+          if (!connected.has(`${tx},${ty}`)) orphanRoads.push({ tx, ty });
+        }
+      }
+      expect(orphanRoads, world.id).toEqual([]);
+      // Doors stay reachable from that map's home mat.
+      const home = world.places.find((place) => place.id === "home");
+      const origin = { tx: home.tx, ty: home.ty };
+      for (const place of world.places) {
+        if (isBlocked(world, place.tx, place.ty)) continue;
+        expect(canReach(world, origin, place), `${world.id}:${place.id}`).toBe(true);
+      }
+    });
+  }
+
+  it("does not paint asphalt across Ridgeview's empty east meadow", () => {
+    // Valley town: no leftover Brick City megagrid strips through grass.
+    const world = buildRidgeviewWorld(createNewGame({ name: "Ada", gender: "female" }));
+    expect(world.ground[8][60]).not.toBe("r");
+    expect(world.ground[8][68]).not.toBe("r");
+    expect(world.ground[50][10]).not.toBe("r");
+    expect(world.ground[60][10]).not.toBe("r");
+    // Flatland exit spur still exists by the Trail Post on the valley floor.
+    expect(world.ground[28][64]).toBe("r");
+    const home = world.places.find((place) => place.id === "home");
+    expect(canReach(world, { tx: home.tx, ty: home.ty }, { tx: 64, ty: 28 })).toBe(true);
+  });
+
+  it("extends Flatland asphalt along the crossroads to the farm yard", () => {
+    const world = buildFlatlandWorld();
+    // No leftover megagrid strip down the west tree line.
+    expect(world.ground[50][10]).not.toBe("r");
+    // Country crossroads + yard spur stay connected.
+    expect(world.ground[30][50]).toBe("r");
+    const home = world.places.find((place) => place.id === "home");
+    const yard = world.places.find((place) => place.id === "yard");
+    expect(canReach(world, { tx: home.tx, ty: home.ty }, yard)).toBe(true);
   });
 });

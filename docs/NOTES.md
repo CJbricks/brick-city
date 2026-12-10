@@ -72,13 +72,14 @@ Almost every tunable number is in `src/lib/constants.js`.
 | The sure-bonk line | `LOW_NUTRITION` (40) and fatigue 80 or sleep quality `"poor"` |
 | How unlucky a "maybe bonk" is | `BONK_CHANCE` (0.45) |
 | When rest starts costing fitness | `DETRAIN_FREE_DAYS` (2 free days) |
+| When high Fatigue starts cutting Peak overnight | `OVERTRAIN_FATIGUE` / `OVERTRAIN_PEAK_FRACTION` in `src/lib/overtrain.js` |
 | What counts as a hard or recovery week | `HARD_WEEK_AVG_FATIGUE`, `RECOVERY_WEEK_AVG_FATIGUE` |
 | Starting coins and starting meters | the `START_*` constants |
 | Free meals, snacks, and naps each day | `FREE_HOME_MEALS` (3), `FREE_HOME_SNACKS` (2), `NAPS_PER_DAY` (2) |
 | How much a nap or a home snack restores | `NAP_ENERGY` (3), `HOME_SNACK_NUTRITION` (12) |
 | Price of an extra meal or snack | `MEAL_COIN_COST` (18), `SNACK_COIN_COST` (7) |
 
-Run rewards (miles, fatigue, XP) are the `RUNS` object in `src/lib/activities.js`. Shoe prices, belt and vest stats, and the style trade-offs are in `src/lib/catalog.js`. Which town sells which of those products, and how far that town's tag sits from the sticker, is `src/lib/stores.js`. Sponsor percents and unlocks are in `src/lib/sponsors.js`. `src/lib/race.js` turns that gear into a pace percent for the race in front of you. Race ideals ("a 5K wants more Peak than Endurance") are on each race in `RACES`.
+Run rewards (miles, fatigue, XP) are the `RUNS` object in `src/lib/activities.js`. Shoe prices, belt and vest stats, and the style trade-offs are in `src/lib/catalog.js`. Sponsor percents and unlocks are in `src/lib/sponsors.js`. `src/lib/race.js` turns that gear into a pace percent for the race in front of you. Race ideals ("a 5K wants more Peak than Endurance") are on each race in `RACES`.
 
 If you change a number, run `npm test`. Several tests check exact results, like "an easy run from a fresh runner ends at fatigue 2". Update the test if you meant to change that result.
 
@@ -87,7 +88,7 @@ If you change a number, run `npm test`. Several tests check exact results, like 
 This is the easiest thing to mix up.
 
 - **Endurance meter** (blue heart on the HUD) is long-term fitness. It moves slowly, from long runs and consistent weeks, and detraining nibbles it only after Peak is already falling.
-- **Peak meter** (orange bolt) is sharpness. Intervals push it up fast. A few days off, or racing while exhausted, knock it down.
+- **Peak meter** (orange bolt) is sharpness. Intervals push it up fast. A few days off, racing while exhausted, or sleeping while still overtrained (Fatigue still high) knock it down.
 - **Endurance attribute** (on the status sheet, next to Speed and Recovery) is a skill level earned from XP. It does not fall when you rest. The HUD meter does.
 
 Race-day form uses the two meters, minus fatigue, plus whatever your shoes are doing. The attribute levels matter more in the duel with Remy Calder, the rival at the track.
@@ -98,10 +99,21 @@ The HUD clock still says Morning, Midday, Afternoon, Evening, or Night. What act
 
 | Action | Blocks |
 |---|---|
-| Easy run, zone 2, park trail, yards, track intervals, treadmill, strength, shift, 5K, Remy | 1 |
-| Long run, ridge repeats, threshold, interval run, 10K | 2 |
-| Grocery food, gels, shoes, eating a gel, home kitchen | 0 |
+| Neighborhood long walk, strength session, shift, clinic treatment, sponsor obligation | 2 |
+| Easy run, zone 2, park trail, yards, track intervals, treadmill, neighborhood easy, neighborhood 5K, Brick City 5K, Remy, night park / city / trail | 3 |
+| Long run, ridge repeats, threshold, interval run, neighborhood speed, 10K | 4 |
+| Brick City Half | 5 |
+| Brick City Marathon | 6 |
+| Grocery food, gels, shoes, eating a gel, home kitchen, coffee, Wi-Fi, soft tissue, blister care, sick visit | 0 |
 | Nap (up to 2 a day) | gives 3 back, never past 10 |
+
+### Energy cost +1 (fewer runs per day)
+
+Every activity that already cost energy went up by **1**. Free things stayed free (meals, snacks, naps, sleep, shopping, soft tissue, blister care, sick visits, coffee). Restoratives are unchanged: nap +3, coffee +1, gel +1 (including the race-bonk gel that gives one block back). There is no separate every-run energy refund in code — the gel / coffee / nap restores are the ones that put blocks back.
+
+Named constants for the non-run spenders live in `src/lib/constants.js`: `SHIFT_ENERGY`, `CLINIC_TREATMENT_ENERGY`, `OBLIGATION_ENERGY`. Run and race costs live on each `RUNS` / `RACES` / `RIVAL` row as `slots` or `energy`.
+
+A full 10-block day used to fit **five** easy runs (2 each). Now it fits **three** (3 each), with 1 block left for a walk, a shift, or a coffee/gel top-up. Two heavy runs used to be 6; now they are 8. A day is still 10 blocks. Two spent blocks are still one step of the sky.
 
 If you don't have enough blocks, the menu says to sleep or eat a gel. The sky moves with the bar: two blocks spent is one step of the day. Zero blocks is a spent night. That slot is what `sleepPlan` still reads, so going to bed with a full bar is a short poor sleep, and going to bed after a real day is the good one.
 
@@ -111,15 +123,17 @@ A nap is not a short night. It gives energy back and moves the clock forward. Th
 
 Eating a gel from Inventory (or the `I` key) needs a gel and an open block. It gives +1 energy, capped at 10, and +12 nutrition. At 10/10 the button stays disabled so you save the gel.
 
-If a 5K, 10K, or mile against Remy is about to bonk and you have a gel, the game stops before the bonk finishes and asks: eat the gel, or push through. Eat it and you finish normally (the block you spent comes back, plus 12 nutrition). Push through and the bonk completes. With an empty pocket the bonk just happens, and the text says a gel could have saved it. The random roll is chosen once and reused for both answers, which is why the tests can force either ending.
+If a 5K, 10K, or mile against Remy is about to bonk and you have a gel, the game stops before the bonk finishes and asks: eat the gel, or push through. Eat it and you finish normally. The gel gives one block back, plus 12 nutrition. A race now costs 2 or 3, so that one block does not refund the whole start. Push through and the bonk completes. With an empty pocket the bonk just happens, and the text says a gel could have saved it. The random roll is chosen once and reused for both answers, which is why the tests can force either ending.
 
 Sunday night (you go to bed while the weekday is Sunday) writes a weekly summary: miles, XP per track, average fatigue, average nutrition, average sleep, and whether the week cost you fitness. A kind week with some miles pays a small XP bonus. Several hard weeks in a row raise injury risk.
 
 Detraining does not happen because you took a rest day. One or two days without a run are free. On the third day off, Peak drops. Overall Endurance waits until day 6. A run, a gym session, or a race sets "trained today", and sleep then resets the counter. A shift at the Run Store does not. That is the week's puzzle: train, eat, work for coins, sleep.
 
+Overtraining is the other Peak tax. If Fatigue is still at or above 75 after overnight sleep relief, Peak slips a few percent that morning. Endurance is not touched. Bring Fatigue back under 75 (sleep, naps, soft tissue, shakes) and the overnight Peak cut stops. Peak then rebuilds through training as usual. See **Overtraining** under Random life events.
+
 ## Run Store shifts
 
-The Run Store board used to list three jobs: help a customer, stock the gel wall, and run a gait check. It is now **one row**, `Work a shift`, and it still costs **1 energy**. You can work as many as you have energy for. A shift still does not count as training.
+The Run Store board used to list three jobs: help a customer, stock the gel wall, and run a gait check. It is now **one row**, `Work a shift`, and it costs **2 energy** (`SHIFT_ENERGY`). You can work as many as you have energy for. A shift still does not count as training.
 
 The questions are one deck, `SHIFT_POOL`, in `src/lib/shifts.js`. The first three cards are those original scenes, word for word, including the Peakline Luggers line. After them come more shoe, gel, and gait questions, plus six other jobs on the same floor: a first fitting, a 5K shoe rush, a muddy return, the shop run, a hot long run, and the sock wall. Each card has a speaker, one line of dialogue, and two or three answers. One answer pays the most, about **20 to 22 coins**. A weak answer pays about **11 to 16**. When there are three answers, the middle one sits between those bands, and there is still only one top payout.
 
@@ -146,7 +160,7 @@ when it is not. Day 1 is card 0. Day 2, if nobody has written a bookmark yet, is
 
 The old button ids still work. `shoes`, `stock`, and `gait` always mean those three original scenes, so a half-finished shift from before the deck pays the coins it always paid. Any other id has to be the card on the counter right now. The answer is looked up only on that card. A choice from a different question is refused, and the bookmark does not move.
 
-The board row stays `Work a shift` / `1 energy` no matter which card is up. The dialogue is what changes. House gear in the lines (Peakline Luggers, Stride Fuel) is invented for Brick City. Real shoe and sock brands are not named there.
+The board row stays `Work a shift` / `2 energy` no matter which card is up. The dialogue is what changes. House gear in the lines (Peakline Luggers, Stride Fuel) is invented for Brick City. Real shoe and sock brands are not named there.
 
 ## Meals, snacks, and naps
 
@@ -189,10 +203,10 @@ Sleep itself is unchanged: it ends the day, refills energy to 10/10, and zeroes 
 
 ## Bonk and DNF
 
-Before the 5K, the 10K, or Remy's mile, a readiness screen shows your Endurance/Peak mix against what that race wants, plus your shoes.
+Before the 5K, the 10K, the Half, the Marathon, or Remy's mile, a readiness screen shows your Endurance/Peak mix against what that race wants, plus your shoes.
 
 - Nutrition under 40 **and** poor sleep (or fatigue at 80+) is a sure bonk. You DNF unless you eat a gel when the game asks. The readiness screen still warns: `⚠ Low fuel + poor sleep: high DNF risk`.
-- Only one of those is bad: a roll under 0.45 bonks you. A 5K becomes a slow finish (half credit). A longer race is a DNF. The same gel question appears if you are carrying one.
+- Only one of those is bad: a roll under 0.45 bonks you. A 5K becomes a slow finish (half credit). A longer race (10K, Half, Marathon) is a DNF. The same gel question appears if you are carrying one.
 - Neither is bad: you just race.
 
 The roll is `Math.random()`, passed into `applyRace` at the moment you confirm. The rule functions never call `Math.random` themselves, so tests can force a bonk or a win by passing `0.1` or `0.9`.
@@ -204,8 +218,11 @@ The roll is `Math.random()`, passed into `applyRace` at the moment you confirm. 
 | Home, gym, store, grocery, park, track, 5K, Remy | Day one |
 | Community 10K | Level 3 and a finished 5K |
 | Mountain gate | Level 8, 5 park trail runs, any trail-style shoe equipped |
-| Brick City Half | Shown, still locked. The requirements are listed. The race itself is a later build. |
-| Other cities | Sam at the depot explains them. The bus is not running yet. |
+| Brick City Half | Level 15, finished 5K, and finished 10K (`HALF_UNLOCK_LEVEL` in `constants.js`) |
+| Brick City Marathon | Level 20 and a finished Half (`MARATHON_UNLOCK_LEVEL` in `constants.js`) |
+| Other cities | Finish Half + Marathon → road to Ridgeview. Finish Ridgeview premiers → Flatland. Depot buses discovered cities. |
+
+Locked race rows use `entryNeedsMessage` so the booth only lists what is still missing (for example, "Reach level 15 and finish the Community 10K to enter"). There is no "later season" placeholder for these two races.
 
 Finishing the 5K hangs a banner by the track. Reaching level 3 plants extra flowers. The first park trail run adds a trail marker. Opening the gate changes the gate art and lets you walk a few tiles up the ridge. The actual ridge workout is still a menu on the ranger.
 
@@ -222,6 +239,7 @@ The save version stays `1`. Brand shoes, belts, vests, and sponsors were added w
 - Shoe ids `road`, `trail`, and `hybrid` are the old house pairs (Tempo Daybreak, Peakline Lugger, Switchback Hybrid). They still exist. `resolveShoeId` in `src/lib/catalog.js` is the alias table. An id the catalog does not know becomes the starter trainers instead of crashing.
 - Nutrition is clamped to the cap the equipped carry item actually allows, so a broken number cannot sit past 110.
 - No `calendar.homeMeals`, `calendar.homeSnacks`, or `napsToday` means those counters start at 0. If the older yes/no flag is true (`homeMealUsed`, `homeSnackUsed`, or `nappedToday`), that one use counts as 1, so Resume does not hand back a plate or a nap that was already taken. The audio settings live in a different key, `brick-city-audio-v1`, and this load path does not touch them.
+- No `progress.halfFinished` or `progress.marathonFinished` means those races are not finished yet. Unlock checks stay locked until you earn them.
 
 ## Brand shoes
 
@@ -241,36 +259,53 @@ Each brand pair has its own percents. They are not copies. Worn shoes stack a fl
 
 The Run Store groups the rack into Trail, Marathon, and Backyard Ultra. The closet shows the same groups, the wear percent, and the trade-off line.
 
-## Shop catalogs
+## Catalogs and city unlocks
 
-Two files, on purpose.
+The shelf gets deeper as you reach towns, and it never shrinks. Brick City stocks the original models. Each later town adds models on top of everything from earlier towns. The full rack is only there after Summit Hollow. A store in any town shows the whole unlocked set, not just that town's new models. The latest town's additions wear a `NEW` tag. The Run Store intro says which town put them there, because the bus between towns is not running in this build and there is no arrival cutscene yet.
 
-| File | What it answers |
+The shelf reads one field, `citiesReached`, on the same `brick-city-save-v1` key. A new game sets it to `['brick-city']`. An old save has no field, and Resume fills the same list. `city` is not this list. The cafe and the clinic use `city` for prices. Sam at the depot still says the bus is not running, so you cannot walk into another town, and setting `city` does not stock that town's models.
+
+`citiesReached()` in `src/lib/catalog.js` is the helper. Naming a later town includes every town before it, so the shelf only grows. `arriveInCity` in `src/lib/activities.js` is what a future bus should call. It writes the list and returns the one-line NEW message. It does not move the runner and it does not change `city`. A debug save can set `citiesReached` the same way, which is how you can see NEW tags while you are still standing in Brick City.
+
+The original ids (`nike-acg`, `nathan-belt`, `ciele`, `gel`, and the rest) still resolve, and they are still for sale on day one. Owned shoes, belts, socks, and hats still equip. The version stays 1.
+
+A sponsor gift does not check the city lock. Signing Osprey still puts the Osprey belt in the closet even if that belt's unlock city is one you have not reached. The counter is what refuses a locked purchase. The deal is allowed to be generous.
+
+Stats stay inside the ranges the original models already used. A later shoe can be a better mix, and Summit Hollow costs more than the old maximum, but it cannot invent a bigger pace bonus than the original rack. Gels, shakes, and flasks share the old rules: a new flavor is not a stronger potion. You pay more for the later bottle. You do not get a second kind of gel.
+
+On a phone the racks are brands, then models, then a detail screen. Trail, Marathon, and Backyard are tabs. Belts and vests are tabs. Gels, shakes, and flasks are tabs. Left and right move the tabs. Up and down move the list. A long sock wall or gel case is five rows and a Next page button. B goes back one menu.
+
+### How the shoe catalog is organized
+
+Shoes live in two files on purpose:
+
+| File | What it holds |
 |---|---|
-| `src/lib/catalog.js` | What a product is. Name, brand, price, stats, the level it unlocks. |
-| `src/lib/stores.js` | Which town hangs it on the wall, and how that town's tag feels. |
+| `src/lib/catalog.js` | House pairs, the first brand models (Brick City stock with no `unlock` field), belts, socks, hats, fuel rules, and helpers like `citiesReached`, `isUnlocked`, `resolveShoeId` |
+| `src/lib/catalogModels.js` | Extra models only. Same brands, later cities, same stat ranges. Merged into `SHOES` / `CARRY` / `SOCKS` / `HATS` / `FUEL` at the bottom of `catalog.js` |
 
-`catalog.js` is the whole warehouse. A shoe, a belt, a vest, a sock, a hat, or a fuel item is one object with a stable `id`. `stores.js` is the shelf list for each city. Brick City is the only shop you can walk into. Ridgeview, Lakeport, Mesa Verde Flats, Flatland, and Summit Hollow are the same kind of record the clinic and the coffee shop already keep: design data, ready for a later map. Summit Hollow stocks every product and multiplies the tag (`priceScale` 1.4). Flatland is the cheap backyard shop. Ridgeview leans trail. Lakeport leans marathon. Mesa Verde leans long miles, cushion, and hats, because the motto is short shade.
+Each shoe row has: `id`, `name`, `brand`, `style` (`trail` / `road` / `versatile`), `price`, `maxMiles` (durability), optional `unlock` (city id), `blurb`, and `mods` (pace trade-offs). There is no separate cushion or weight field. Cushion, speed, weight, and durability show up as the mix of `mods`, `maxMiles`, `price`, and the blurb.
 
-The Run Store menu is pages, not one endless list: Shoes (then Trail, Marathon, or Backyard), Belts, Vests, Socks, Hats, Nutrition (gels, shakes, flasks). A page that is still taller than a phone scrolls inside the window, and the "A confirm · B back" line stays put. Tap a row for the item detail (the blurb and the buy button). B goes back one page. It does not throw you onto the sidewalk until you are on the front counter.
+Styles map to Run Store tabs: Trail, Marathon (`road`), Backyard Ultra (`versatile`). Every real brand on a tab should have at least five models. Mount to Coast is special: the H1 name appears once as trail (`mtc-h1`) and once as backyard (`mtc-h1-yard`), and the C1 (`mtc-c1`) is the brand's first marathon shoe. All three are Brick City stock.
 
-### What a new model is allowed to do
+### How to add a shoe
 
-`SHOE_LIMITS` in `catalog.js` is the old best and the old worst for each style. A new brand shoe has to land inside that box. That is why a later Norda cannot out-climb the 001, and a later Nike cannot be faster than the Alphafly. The trade is cushion against speed: more `maxMiles` and a softer bonus, or a sharper bonus and fewer miles. `minLevel` above 1 is the other price. Day one can still buy the original pairs.
+1. Prefer a brand that already sells that style. Day-one stock (no city lock) goes in `BRAND_SHOES` inside `src/lib/catalog.js`. Later unlocks go in `EXTRA_SHOES` in `src/lib/catalogModels.js`.
+2. Pick a new `id` that is not already a key. Never rename an old id. Old saves must still resolve.
+3. Set `unlock` to a city from `CITIES` in `src/lib/constants.js`: `brick-city`, `ridgeview`, `lakeport`, `mesa-verde-flats`, `flatland`, or `summit-hollow`. Omit `unlock` only for day-one Brick City stock.
+4. Keep `mods` and `maxMiles` inside the original range for that style. Summit Hollow can cost more than the old max price. Spread new models across cities so Brick City gets a few and later towns get more.
+5. Use a real product name only when you are sure it is that product. Otherwise use a plain name like "Yard Day". Brand colors only. No logos. Original pixel art only (the sprite still uses `brandColors.js`).
+6. If the brand now covers all three styles, update its shoe sponsor in `src/lib/sponsors.js` the same way Hoka and Adidas do (boost on every style, small `shortRoad` tax).
+7. Run `npm test`. Catalog tests check unique ids, at least five models per brand per style, H1 on Trail and Backyard, C1 on Marathon, city unlocks, and old ids still resolving.
 
-Belts are all +5 with no speed penalty. Vests are all +10. A vest's only stat trade is `shortRoad` (how much a 5K notices it), between the old −3% and −5%. Socks stay at a fatigue cut of 2 to 4. Hats stay at 1 or 2. Those caps are what keep a long run feeling like a long run.
+### How to add another product (belt, vest, sock, hat, fuel)
 
-Gels, shakes, and flasks are flavors of three pockets the save already has (`gels`, `shakes`, `flasks`). Eating any gel is still +1 energy and +12 food. Any shake is still the protein drink. Any flask is still +2 nutrition at the next start. A Maurten gel costs more and unlocks later. It does not fill more, or the bonk rule would change. Stride Fuel, BPN, Honey Stinger, Maurten, and Precision are the gel brands already in the sponsor list. No new brands.
-
-### How to add a product
-
-1. Add an object in `src/lib/catalog.js` under the right table (`MORE_SHOES`, `CARRY`, `SOCKS`, `HATS`, or `NUTRITION`). Use a new `id`. Do not rename an id that already exists. Old saves look shoes, belts, socks, and hats up by that string.
-2. Copy the shape of the neighbor above it. A trail shoe needs `style: "trail"` and mods inside `SHOE_LIMITS.trail`. Set `minLevel` if it should wait. Write a `blurb` a person can read. Use a real model name only when you are sure that brand sells it. Otherwise use a plain name like "Daily Trail".
-3. Do not add a brand the game does not already sell. Shoe brands are Nike, Adidas, Hoka, Brooks, Norda, Speedland, Mount to Coast, Salomon, and Satisfy. Belt and vest brands are Nathan, Osprey, REI, Salomon, Dera, CamelBak, Naked, and Satisfy. Hat brands are Ciele, Bandit, Nike ACG, rnnr, and BPN. The brand field has to match the sponsor's brand string (`Nike`, not `Nike ACG`, on a shoe) or the discount will miss it.
-4. Put the id on the shelves in `src/lib/stores.js`. Brick City if the walkable store should sell it. A mountain town if it is a trail specialty. Lakeport if it is a road shoe. Summit Hollow does not need an edit: it sells the whole catalog. Leave a model off a town when that town should not have it.
-5. Run `npm test`. `src/lib/stores.test.js` checks that every item is valid, every town's shelf names a real id, the old ids still resolve, and Summit's tag is the highest.
-
-The house pairs `road`, `trail`, and `hybrid` stay for sale in Brick City. `starter` is not for sale. Wild belts and vests from the tall grass stay off every shelf.
+1. Use a brand the game already sells. Belts and vests go in `EXTRA_CARRY`, and only in a kind that brand already sells. Hats, socks, and fuel have their own tables in `catalogModels.js`.
+2. Give it a new `id` that is not already a key. Old ids must keep their old names.
+3. Set `unlock` to a city id. Leave it off only for a day-one item.
+4. Keep the numbers inside the original range. Put new belts and vests after the originals. `starterCarryId` gives the first belt it finds, and that gift should stay the original one.
+5. Use a real product name only when you are sure. Colors only. No logos.
+6. Run `npm test`.
 
 ## Belts, vests, and the nutrition cap
 
@@ -290,7 +325,7 @@ The HUD prints `FOOD 85 / 110` and fills the bar as a fraction of that cap. The 
 
 `src/lib/sponsors.js` holds the deals. `src/lib/offers.js` decides when a brand asks. `activities.js` is what writes the answer onto the save when you press a button.
 
-You may hold **one shoe sponsor**, **one nutrition sponsor**, and **one gear sponsor** at the same time. Accepting a second shoe offer ends the first shoe deal. Shoes you already bought stay in the closet. The same idea applies to nutrition deals, except a nutrition brand does not poach, and to gear deals, which can be poached. You can end a deal from the menu. That brand waits 7 days before it can ask again. Gear sponsors are the belt-and-vest deals. They have their own section below.
+You may hold **one shoe sponsor**, **one nutrition sponsor**, and **one gear sponsor** at the same time. That is signed deals, not offers. Only one offer can be waiting, in any category. Accepting a second shoe offer ends the first shoe deal. Shoes you already bought stay in the closet. The same idea applies to nutrition deals, except a nutrition brand does not poach, and to gear deals, which can be poached. You can end a deal from the menu. That brand waits 7 days before it can ask again. Gear sponsors are the belt-and-vest deals. They have their own section below.
 
 Brands make the offer. The Sponsors menu is not a sign-anything list. See the beginner notes further down.
 
@@ -306,7 +341,7 @@ There is no speed penalty on a nutrition deal.
 
 Big brands (Hoka, Brooks, Adidas, Nike, Honey Stinger, BPN) can offer around level 3 to 5 after a 5K or a 10K. Boutique brands (Norda, Speedland, Mount to Coast, Salomon, Satisfy, Maurten, Precision) wait for a higher level plus a trail run or a backyard yard. The locked rows say "not interested yet" and do not have a sign button.
 
-Standing starts at 80. An obligation (photo shoot, store appearance, expo booth, community run) shows up the morning after you accept, then every 4th day. Accepting it spends 1 energy and pays better than a shift, and standing rises. Skipping drops standing by 22. Under 45 the sponsor warns you. Under 25 they drop the deal and wait 14 days before they will offer again. A new offer after that drop starts standing back at 80. Switching away and back keeps the standing you had, as long as it never fell that low.
+Standing starts at 80. An obligation (photo shoot, store appearance, expo booth, community run) shows up the morning after you accept, then every 4th day. Accepting it spends 2 energy (`OBLIGATION_ENERGY`) and pays better than a shift, and standing rises. Skipping drops standing by 22. Under 45 the sponsor warns you. Under 25 they drop the deal and wait 14 days before they will offer again. A new offer after that drop starts standing back at 80. Switching away and back keeps the standing you had, as long as it never fell that low.
 
 Open Sponsors from the Run Store, from the pause menu, from the closet, or from the button on Runner Status. The top of that menu names the three slots (shoe, nutrition, gear) before the longer lists. The list is a normal menu, so the d-pad and A/B buttons work on a phone.
 
@@ -326,7 +361,7 @@ What you get when you sign:
 
 The cost of the deal is a note that says "Wear their belt or vest in your next race." It shows up the morning after you sign, then on the same every-fourth-day rhythm as the other notes. Finish a race while wearing their belt or vest and the note is done: standing goes up, and the note pays you. Finish in something else, or skip the note from the menu, and standing goes down. Under 25 they drop you and wait 14 days. A DNF does not count as the race, so the note stays until you actually finish one. You cannot clear a wear note by spending an energy block at home. The race is the check.
 
-How a brand decides to ask is the same machinery as shoes. `src/lib/offers.js` rolls it. An offer lasts 3 days. Decline or expiry waits 7 days. A rival can poach on a win or a top-3 finish when their terms are better, and the brand you leave waits 14 days. A plain finish does not poach. Terms start at the numbers in the catalog and step up with your level.
+How a brand decides to ask is the same machinery as shoes, including the five-day gap and the one-note table. `src/lib/offers.js` rolls it. An offer lasts 3 days. Decline or expiry waits 7 days. A rival can poach on a win or a top-3 finish when their terms are better, and the brand you leave waits 14 days. A plain finish does not poach. A poach still waits out the global gap. Terms start at the numbers in the catalog and step up with your level.
 
 Which brands are likely depends on the result:
 
@@ -379,11 +414,24 @@ Walking is not stored in React on every frame. That would re-render the HUD 60 t
 
 The pictures are still code. `src/game/art.js` paints every tile and every runner. There is no sprite PNG, and nothing is copied from Nintendo or Game Freak.
 
-**Tiles are 32×32.** Grass has a few blade clusters and, sometimes, a wildflower. Roads are asphalt with a curb, a dashed center line, and a zebra crosswalk where two streets cross (the only road tiles with roads on all four sides). The plaza is cobblestone. Park trails and the mountain path are pebble dirt. Water has ripples and a lily pad. The track is red with white lane lines. Trees are round, with a dark side and a highlight. Rocks are boulders with a light face and a dark crack.
+**Tiles are 32×32.** Grass has a few blade clusters and, sometimes, a wildflower. Roads are plain gray asphalt with a curb — no dashed center line and no zebra crosswalk hashes (see **Plain gray roads** below). The plaza is cobblestone. Park trails and the mountain path are pebble dirt. Water has ripples and a lily pad. The track is red with white lane lines. Trees are round, with a dark side and a highlight. Rocks are boulders with a light face and a dark crack.
 
 **Runners are 32×40.** `drawRunnerSprite` paints one frame. `makeRunnerSheet` lines up 12 of them: down, up, and side, and each of those has four frames. The four frames are idle, stride A, idle, stride B. Frame 0 and frame 2 are the same standing pose on purpose. Holding that pose between the two steps is what makes it read as a walk instead of two pictures flickering. The overworld does `Math.floor(anim / 140) % 4` while you move, and uses frame 0 when you stop. Side-facing art looks right. Left is that art flipped (`scale.x = -1`) around the sprite's center, so we do not draw a second picture. The title screen wave and the New Game preview use the same outlined body.
 
 **Shadows, dust, and shimmer** are Pixi graphics, not part of the map texture. An oval is drawn under your feet and under each neighbor so they sit on the tile. While you walk, small tan puffs spawn behind you and fade. The pond and the fountain also get a few white pixels that bob. Those are cleared and redrawn every frame. The map itself is only redrawn when milestones change, plus a second copy of the water so the ripples can blink.
+
+## Tile and prop detail
+
+Most of what you see on a building or in the Community Garden is still `fillRect` art in `src/game/art.js`. There are two kinds of detail:
+
+1. **Solid landmarks** — listed in `LANDMARKS` in `src/game/town.js` (and the smaller lists in `ridgeview.js` / `flatland.js`). `buildWorld` marks those tiles blocked. `drawLandmarks` paints them. Collision and picture share one list, so a shed cannot drift off its footprint.
+2. **Decoration only** — planters, benches, mailboxes, bike racks, door steps, window frames, roof drip edges. These are drawn inside a building's rectangle (or on a wall face). They do **not** add blocked tiles. Doors and sidewalk mats stay walkable.
+
+**Community Garden (Brick City).** The gold mat stays at tile `(52, 13)`. Pia Moss stands at `(54, 13)`. A one-tile path runs north through `(52, 12)` and `(52, 11)` (and the pebble path paint on those tiles). Raised beds, a shed, a scarecrow, a watering can, and a tool rack sit on landmark tiles around that path. Wooden fence rails in `sceneryLayout()` wrap the plot with a south gate gap at x=52; the rails are paint only — the beds are what block your feet.
+
+**Buildings.** Home, Grocery, Gym, Run Store, Clinic, and Cafe got a light pass: wood window frames (night glow in `lighting.js` still uses the same glass rectangle), roof edge shading, door steps or an east stoop on the gym, plus small props (mailbox, planters, bench, bike rack). Name boards are still original text only — no real logos.
+
+When you add a new solid prop, put its footprint in `LANDMARKS` first, paint it from that footprint, and add a reachability check (see `community garden and building doors` in `town.test.js`) so a bed cannot seal a door.
 
 **Time of day** lives in `src/lib/lighting.js`. The calendar slot picks a mood:
 
@@ -448,14 +496,14 @@ The same check covers every city that has a map. `cityMaps()` in `src/game/town.
 
 | Town | Map in the game? | City info signs |
 |---|---|---|
-| Brick City | Yes. This is the overworld you walk. | 8 before, 1 after |
-| Ridgeview | No | none |
+| Brick City | Yes. This is the overworld you walk. | 1 |
+| Ridgeview | Yes (trail / mountain town) | 1 |
 | Lakeport | No | none |
 | Mesa Verde Flats | No | none |
-| Flatland | No | none |
+| Flatland | Yes (farm / backyard town) | 1 |
 | Summit Hollow | No | none |
 
-When a later town gets tiles, add it to `cityMaps()` with one welcome sign and take its name off `UNBUILT_CITIES`. The loop will then require that map to have exactly one city info sign too.
+Road maps between Brick City↔Ridgeview and Ridgeview↔Flatland are separate overworlds (not city plaques). When a later town gets tiles, add it to `cityMaps()` with one welcome sign and take its name off `UNBUILT_CITIES`.
 
 ## Controls
 
@@ -472,6 +520,55 @@ On a phone the D-pad and buttons are a bar under the map, not floating over it, 
 
 In a menu, the D-pad moves the highlight instead of walking. A confirms. B closes.
 
+Those letter hotkeys (and mute in `src/game/audio/engine.js`) skip the press when `shouldIgnoreGameHotkey` says a text field, the name grid, or Nick Names is active — otherwise M could not be typed into a code box.
+
+## Cheat codes (Nick Names)
+
+Developer-only testing codes. CJ uses them to skip grind while building the game, and will likely remove the whole feature before launch. Nothing here is a secret API key; the codes are plain strings in the client.
+
+### How it works
+
+1. Open the pause / start **Menu** (touch Menu, or the same system list that has Save and Title screen).
+2. Choose **Nick Names**. Same menu row style as the other entries; A / touch confirm opens it, B backs out.
+3. A GBC-styled text box appears (`CheatInput`). Type a code. Confirm with **A**, **Enter**, or the OK button. Cancel with **B**, **Escape**, or Back.
+4. Matching is **case-insensitive** and **trims whitespace** (`normalizeCheatCode` in `src/lib/cheats.js`).
+5. A short dialogue follows: a success line that describes the effect, or `Nothing happened...` for an unknown code.
+6. While the text box is open, the play-screen keyboard handler does not move the runner or open the map / inventory. A real `<input>` is used so phones bring up the on-screen keyboard.
+7. Global hotkeys (mute **M**, map **P**, inventory **I**, WASD, Z/X) call `shouldIgnoreGameHotkey` in `src/lib/keyboard.js` so they do not steal letters from the field. Mute used to eat **M** in the capture phase before the input saw it — that guard is why every A–Z and digit is typeable now.
+
+The rules live in one module: `src/lib/cheats.js`. The UI lives in one component: `src/components/game/CheatInput.js`. PlayScreen only adds a menu row, a `cheat` panel type, and a small keyboard guard. **No new `brick-city-save-v1` fields.** Old saves keep working. The version stays 1. `PASSPORT` writes the existing `citiesReached` list. An old blob with no list still resumes as Brick City only, with the roads locked.
+
+| Code | Effect |
+|---|---|
+| `GIMME05` | +5 overall **levels** (not +5 XP). Grants the XP needed to reach `currentLevel + 5` via `xpToReachLevel`, so unlocks and gated content see a real level jump. Dialogue: `You gained 5 levels!` plus `You reached level N.` and any unlock notices `finish()` would post. No max-level cap in the game today. |
+| `SICKONE` | Makes the runner sick right now: same `condition.sickness` shape and `calendar.lastIllnessDay` that `rollSicknessOnWake` writes. No Peak cut on apply (Peak only drops on recovery, same as a natural illness). |
+| `SHAMAN` | Clears sickness and the chart injury immediately, and clears the sore flag the clinic clears with an injury. **No** Peak penalty and **no** coin cost. |
+| `PASSPORT` | Stamps every town onto `citiesReached` (Brick City through Summit Hollow). The shelf stocks every city's models. The depot bus and the walking roads open for every town that has a map (Ridgeview and Flatland). Lakeport, Mesa Verde Flats, and Summit Hollow are stamped for the shelf, but they are not maps, so the bus does not offer them. Does **not** set `halfFinished`, `marathonFinished`, or the Ridgeview premier flags. Dialogue: `Your passport is stamped for every city.` A second entry says `Every city is already open.` |
+
+### How to add a code
+
+1. Open `src/lib/cheats.js`.
+2. Append a row to the `CHEAT_CODES` table: `{ code: "YOURCODE", apply: (state) => { /* mutate state */; return "Success line."; } }`.
+3. Add a Vitest case in `src/lib/cheats.test.js`.
+4. Mention the code in the table above.
+
+`applyCheatCode(state, raw)` clones the save, looks up the normalized code, runs `apply`, and returns `{ known, state, message }`. Keep side effects inside `apply` so the menu stays dumb.
+
+### How to remove the whole feature before launch
+
+Delete these, then run `npm test`, `npm run lint`, and `npm run build`:
+
+1. `src/lib/cheats.js` and `src/lib/cheats.test.js`
+2. `src/components/game/CheatInput.js`
+3. In `PlayScreen.js`: the `Nick Names` menu row, the `open-cheats` / `cheat` panel branches, `submitCheat`, the keyboard early-return for `panel.type === "cheat"`, and the `CheatInput` / `applyCheatCode` imports
+4. The `.cheat-code-field` rules in `src/app/globals.css`
+5. This section in `docs/NOTES.md`
+6. Keep `src/lib/keyboard.js` (and its test): mute and the name grid still need that hotkey guard after Nick Names is gone
+
+That is the whole feature. Nothing else in the save format or the clinic / sickness modules depends on it.
+
+`PASSPORT` does not add a save field. It writes `citiesReached`, which Resume already loads. `ridgeviewRoadOpen` and `flatlandRoadOpen` in `src/lib/travel.js` treat a city already on that list as open. Leave those checks when you delete Nick Names. A runner who walked there for real is on the list too, and the checks do not mark races finished.
+
 ## Adding a quote, a run, or a building
 
 - **Quote:** add an object to `prototype/quotes.json`. Do not put quote marks in the text. The screens add none.
@@ -484,20 +581,26 @@ You do not walk up to a logo and sign. `src/lib/offers.js` watches the result.
 
 A **road race** (the 5K, the 10K, or the mile against Remy) can interest Nike, Adidas, Brooks, and Hoka, plus the early fuel brands Honey Stinger and BPN. A **trail result** (park trail or ridge repeats) can interest Norda, Speedland, Mount to Coast, Satisfy, Salomon, and the trail lines of Nike, Adidas, and Hoka, plus Maurten and Precision. A **backyard yard** can interest Norda, Speedland, Mount to Coast, Adidas, Hoka, and Salomon, plus those same later fuel brands.
 
-How good the result was changes the chance:
+How good the result was changes the chance. The roll only happens when two other gates are already open: no offer is waiting, and at least five days have passed since the last new offer.
 
-| Result | Chance of an offer |
+| Result | Chance, once the gap is open and the table is empty |
 |---|---|
-| Win, or a boss win (you beat Remy) | Sure, if any eligible brand is free |
-| Top 3 (the fast-ish clock, score 40 or better) | Strong, about 7 in 10 |
-| You finished, nothing special | Small, a bit under 1 in 5 |
+| Win, or a boss win (you beat Remy) | Sure. One offer, not one per category. |
+| Top 3 (the fast-ish clock, score 40 or better) | About 35 in 100. It used to be 70 in 100. |
+| You finished, nothing special | About 8 in 100. It used to be 18 in 100. |
 | DNF | None |
+
+A win does not skip the gap or the one-note rule. If a brand wrote yesterday, today's win is silent. The constants are `OFFER_GAP_DAYS` (5), `MAX_PENDING_OFFERS` (1), `CHANCE_WIN`, `CHANCE_PODIUM`, and `CHANCE_FINISH` in `src/lib/offers.js`.
+
+Before this, one result could roll shoe, nutrition, and gear separately, so a win with everyone eligible dropped three notes at once, and the next race could fill any slot that was empty. A winning racer kept about one new offer a day. After this, a result creates at most one note, and the next note waits until day `lastOfferDay + 5`. A winning racer sees about one offer every five days. A plain finish is rarer than that, because 8 in 100 only applies on a day the gap is already open.
+
+`lastOfferDay` is the day the offer was created, including a letter that will not arrive until morning. Delivering the letter does not start the wait over. An old save has no `lastOfferDay`. Resume leaves it null, and null means the gap is already open. Inventing "yesterday" would silence brands the player had never heard from. The version stays 1.
 
 The roll is a function the screen passes in. Tests pass their own function so the same race does the same thing every time. `makeRng(seed)` is the seeded version.
 
 A race offer is a line in the finish dialogue. A trail run or a yard does not stop you on the path. The letter is on the kitchen table the next morning, which is `applySleep`.
 
-An offer lasts **3 in-game days** (it is gone on the morning of `offeredOn + 3`). Only one shoe offer, one nutrition offer, and one gear offer can sit at once. Decline, or let it expire, and that brand waits **7 days**. If you accept a rival and leave your shoe brand or your gear brand, or they drop you for low standing, the wait is **14 days**.
+An offer lasts **3 in-game days** (it is gone on the morning of `offeredOn + 3`). Only one offer can sit at once, letter or finish line, shoe or nutrition or gear. A second letter waits until the next morning instead of landing beside the first. Decline, or let it expire, and that brand waits **7 days**. The global gap is separate: even a different brand waits until five days after the note was created. If you accept a rival and leave your shoe brand or your gear brand, or they drop you for low standing, that brand's own wait is **14 days**.
 
 A rival poaches only on a strong shoe result (a win or a top 3), and only when their terms beat the contract you already signed. Accepting ends the old deal. The shoes in the closet stay.
 
@@ -569,13 +672,35 @@ The letter A on a keyboard is not the confirm button. It is the left step of WAS
 
 The menus worked if you already knew the square. The sidewalk, the road, and the pebble path all looked the same, so the 5K board did not look like a button.
 
-`activationTiles()` in `src/game/town.js` walks the interaction grid and keeps every square that is not solid. That is the list of places you can stand and press A: Home, the Grocery, the Gym (treadmill and the new runs), the Run Store, the Park, the track booth, the 5K board, the TRACK name, the mountain gate, the depot, and the sidewalk tile just north of Remy. His own square stays solid. You can still face him from the other side. The mat is the obvious spot.
+`activationTiles()` in `src/game/town.js` walks the interaction grid and keeps every square that is not solid. That is the list of places you can stand and press A: Home, the Grocery, the Gym (treadmill and the new runs), the Run Store, the Park, the track booth, the 5K board, the TRACK name, the mountain gate, the depot, the sidewalk tile just north of Remy, and the activity-board mat in the town square. His own square stays solid. You can still face him from the other side. The mat is the obvious spot.
 
 `paintActivationPads()` in `src/game/art.js` draws that list and nothing else. There is no second copy of the coordinates. A test fails if a mat is missing, or if a mat shows up on a square A ignores. The welcome post and the doors hidden inside buildings are solid, so they do not get a mat. You face those.
 
 The mat is a brick-red paver with a gold lip and a light corner. Sidewalk is pale gray. The lip stays light gold, so the dusk and night wash (a dark tint over the whole map) does not turn the mat into the same color as the path.
 
 While your feet are on a mat, a small A bobs above your head. It hides when a menu is open. If the browser asks for less motion, the letter stays still. It is not saved. Old `brick-city-save-v1` files do not know about mats, and they do not need to.
+
+## The activity board
+
+The town square is the dirt plaza between the four roads. The fountain sits in the middle, on tiles (17–18, 14–15). Coach Bram stands on (15, 13). The activity board is east of both, on tile (20, 13), so it does not sit on a road and it does not wall the paths around the fountain.
+
+The post is solid. You cannot walk through it. The tile south of it, (20, 14), is the gold mat. Stand there and press A, or face the post from a neighbor tile. Both open the same menu. The picture is a cedar post and a plywood board that says RUN, with three stripes (green, orange, blue) for the three efforts. It is drawn in `src/game/art.js`. Nothing in that picture is borrowed from another game.
+
+The menu is `menuFor("activity")` in `src/lib/activities.js`. The rows are ordinary workouts in the `RUNS` table, so they use the same energy, fatigue, soreness, shoe, and training rules as the park and the track. Night City Streets is the fifth row; it waits until Evening.
+
+| Effort | Energy | What it does |
+|---|---|---|
+| Neighborhood Easy Recovery | 3 | 1.5 miles. Fatigue goes down by 6. Endurance +1. Peak does not move. Not a hard session, so if you were only sore from stacking hard days, this is enough for the sore flag to clear. It does not heal a blister. That is still the clinic. |
+| Neighborhood Long Walk | 2 | Not a run. No miles, so shoes do not wear. Fatigue goes down by 12. Endurance +1. Overall XP +6. It does not add a soreness strike and it cannot turn a hot spot into a blister. It still counts as moving, so the detrain counter does not tick. |
+| Neighborhood Speed Run | 4 | 3 miles. Peak +10, Endurance +2, fatigue +16. Same energy cost as a Threshold or Interval Run, and the same idea: peak is the point, endurance comes along a little, and `hard: true` counts as a soreness strike. |
+| Neighborhood 5K Time Trial | 3 | 3.1 miles. A solo clock, not the Brick City 5K race. No coins, no sponsor at the line, and it does not check off `fiveKFinished`. |
+| Night City Streets | 3 | After dark only. See **Night runs**. |
+
+The time trial calls `finishScore` and `flavorTime` from `src/lib/race.js` before it adds the session's own fatigue. That is the same clock as the track 5K: Endurance, Peak, fatigue, the shoes you are wearing, a vest's short-road tax, a shoe sponsor, the coffee pace note, and the Race IQ lift. A normal workout has no clock, so coffee moves fatigue instead. Here the cup is already in the time, so it is not also subtracted from fatigue. The cup is still spent.
+
+The first line of the result is the time. If it is faster than the saved best, or you have no best yet, that line ends with `New PB!` and the time is stored on `records.fiveK`. A tie keeps the old best. The status sheet prints `Neighborhood 5K PB 23:55`, or `Neighborhood 5K: no PB yet` when the field is empty.
+
+An old `brick-city-save-v1` file has no `records`. Resume sets `fiveK` to null. The version stays 1. The board itself is not saved. Loading an old runner rebuilds the map, post and mat included.
 
 ### How a workout is defined
 
@@ -584,7 +709,7 @@ Every session you can start from a menu is one object in `RUNS` inside `src/lib/
 | Field | What it does |
 |---|---|
 | `name` | The row in the menu |
-| `slots` | Energy blocks. 1 is a normal session. 2 is a heavy one. The menu and the charge both read this, so they cannot disagree. |
+| `slots` | Energy blocks. A run is 3. A heavy run is 4. The long walk and the strength session are 2. The menu and the charge both read this, so they cannot disagree. |
 | `miles` | Added to the week and to the shoes you wore |
 | `fatigue` | Added to the fatigue meter. A negative number is a recovery jog. |
 | `nutrition` | Usually negative. Spending blocks also drains a little food on top of this. |
@@ -593,21 +718,73 @@ Every session you can start from a menu is one object in `RUNS` inside `src/lib/
 | `xp` | Overall XP, plus a specialty such as `marathon` |
 | `attributes` | Skill points. Speed, Endurance, Strength, Recovery, Mental. These level up. They do not fall when you rest. |
 | `hard` | `true` counts as a soreness strike. Two strikes (tired, hungry, worn-out shoes, a hard session, a hard week) makes you sore. |
+| `nightRisk` | Extra soreness strikes for night runs only. See **Night runs**. |
 | `lines` | The short pages you tap through after the run. One string is one page. |
 | `style` | Which shoe bonus applies (`road`, `trail`, or `versatile`) |
 
-Balance, compared with what was already on the board:
+Balance, compared with what was already on the board (after the +1 energy bump):
 
-- Easy Recovery Run is 1 block, and fatigue goes down. It is rest, not fitness.
-- Track Intervals is 1 block, Peak +8, Endurance +1, fatigue +15. Sharp, short.
-- Long Run is 2 blocks, Endurance +7, Peak +1, fatigue +18. The endurance day.
-- Threshold Run is 2 blocks, Peak +10, Endurance +4, fatigue +17. A tempo. Peak is the main gain. Endurance moves less. It is a hard session, so it counts toward soreness the way intervals do.
-- Interval Run is 2 blocks, Peak +14, Endurance +3, fatigue +20. Repeats with a jog between. Sharper than the tempo, and the legs pay more.
-- Zone 2 Run is 1 block, Peak +3, Endurance +3, fatigue +4. Easy aerobic. Both meters grow, and by about the same amount. Fatigue stays low. It is not `hard`.
+- Easy Recovery Run is 3 blocks, and fatigue goes down. It is rest, not fitness.
+- Track Intervals is 3 blocks, Peak +8, Endurance +1, fatigue +15. Sharp, short.
+- Long Run is 4 blocks, Endurance +7, Peak +1, fatigue +18. The endurance day.
+- Threshold Run is 4 blocks, Peak +10, Endurance +4, fatigue +17. A tempo. Peak is the main gain. Endurance moves less. It is a hard session, so it counts toward soreness the way intervals do.
+- Interval Run is 4 blocks, Peak +14, Endurance +3, fatigue +20. Repeats with a jog between. Sharper than the tempo, and the legs pay more.
+- Zone 2 Run is 3 blocks, Peak +3, Endurance +3, fatigue +4. Easy aerobic. Both meters grow, and by about the same amount. Fatigue stays low. It is not `hard`.
+- Neighborhood Easy Recovery is 3 blocks, fatigue −6, Endurance +1, Peak +0. Gentler than the park easy run.
+- Neighborhood Long Walk is 2 blocks. It is not a run. Fatigue −12, Endurance +1, 6 overall XP.
+- Neighborhood Speed Run is 4 blocks, Peak +10, Endurance +2, fatigue +16. A short version of the tempo.
+- Neighborhood 5K Time Trial is 3 blocks and a clock. The numbers are in "The activity board" above.
 
-Threshold and Interval Run are on the track menu and the gym treadmill menu. Zone 2 is on the park menu, next to the easy run. The old Track Intervals row is still there, and it is still the one that ticks `trackRuns` for the half-marathon checklist. The new sessions do not add a save field. An old `brick-city-save-v1` blob loads unchanged.
+Threshold and Interval Run are on the track menu and the gym treadmill menu. Zone 2 is on the park menu, next to the easy run. The old Track Intervals row is still there, and it still ticks `trackRuns` for training history. Treadmill runs tick `treadmillRuns` the same way. Those counters are not a separate road-readiness score and they do not gate the Half or Marathon. The new sessions do not add a save field. An old `brick-city-save-v1` blob loads unchanged.
 
-The 5K is not a `RUNS` row. It is a race (`open-race` / `applyRace`). It stays on the track menu and still costs 1 block.
+The 5K is not a `RUNS` row. It is a race (`open-race` / `applyRace`). It stays on the track menu and costs 3 blocks. The 10K costs 4. The Half costs 5. The Marathon costs 6. Remy's mile costs 3. The menu rows say the number.
+
+## Night runs
+
+Three after-dark sessions sit next to the day versions: **Night Park Loop** (park menu), **Night City Streets** (activity board), and **Night Mountain Trail** (mountain gate, once the ranger opens it).
+
+They only unlock when `calendar.slot` is Evening or later (`NIGHT_RUN_MIN_SLOT = 3`). Morning, Midday, and Afternoon gray the row out with "Only after dark — Evening or Night." The open row warns: **Night run: low visibility, higher injury risk**.
+
+Poor visibility means extra soreness strikes on top of the usual tired / hungry / worn / hard / hard-week checks (`nightRisk` on the RUNS row):
+
+| Run | Extra strikes | Constant | Mental Toughness |
+|---|---|---|---|
+| Night City Streets | 1 | `NIGHT_RISK_CITY` | `NIGHT_MENTAL_CITY` (2) |
+| Night Park Loop | 2 | `NIGHT_RISK_PARK` | `NIGHT_MENTAL_PARK` (3) |
+| Night Mountain Trail | 3 | `NIGHT_RISK_TRAIL` | `NIGHT_MENTAL_TRAIL` (4) |
+
+Trail is riskiest (roots and rocks), park middling, city streets under lamps the safest of the three. Each also pays a little more overall / trail XP than a daylight easy jog so the risk is worth considering. Energy cost is 3, same as an easy day run after the +1 bump.
+
+**Headlamp:** buy a **Peakbeam Headlamp** (hat slot, unlocks with the Ridgeview shelf). While worn it cuts `nightRisk` by `HEADLAMP_NIGHT_RISK_CUT` (1) in `src/lib/injuries.js`. `nextSoreness` uses `adjustedNightRisk`.
+
+Night rows still appear on the menus when the clock reaches Evening. An old save without a headlamp loads as usual.
+
+## Half Marathon & Marathon
+
+Both races live in `RACES` in `src/lib/race.js` and start from the Local Track menu, same entry flow as the 5K and 10K: readiness screen, energy cost, bonk / gel choice, fatigue and soreness, nutrition drain, Race IQ pacing, rival-style sponsor rolls on a finish, XP into the Marathon Running track, coins, and finish flags on `progress`.
+
+### Unlock rules
+
+| Race | Opens when | Constant |
+|---|---|---|
+| Brick City Half (13.1 mi) | Overall level **15** and finish both the Brick City 5K and the Community 10K | `HALF_UNLOCK_LEVEL` |
+| Brick City Marathon (26.2 mi) | Overall level **20** and finish the Brick City Half | `MARATHON_UNLOCK_LEVEL` |
+
+The why-comments sit next to those constants in `src/lib/constants.js`. Change the number there if the gate feels too early or too late. Checks live in `halfStatus` / `marathonStatus` in `src/lib/unlocks.js`. An old save without `progress.halfFinished` or `progress.marathonFinished` loads those as `false`.
+
+### Distance scaling (key numbers)
+
+| | 5K | 10K | Half | Marathon |
+|---|---|---|---|---|
+| Energy | 3 | 4 | **5** | **6** |
+| Ideal form | 35% End / 65% Peak | 45 / 55 | **55 / 45** | **65 / 35** |
+| Fatigue | 16 | 22 | **32** | **44** |
+| Nutrition | −14 | −18 | **−28** | **−40** |
+| Overall XP | 46 | 70 | **110** | **170** |
+| Marathon XP | 30 | 48 | **80** | **130** |
+| Coins | 28 | 46 | **72** | **120** |
+
+Longer races lean more on Endurance than Peak, cost more of the day, drain more FOOD (gels matter more), add more fatigue and soreness risk, and pay more XP and coins. A chance bonk at these distances is a DNF, same as the 10K. Road / marathon shoes and road sponsors help on the pace percent; trail and backyard pairs trade that away. Low fatigue (a taper) helps through the existing form score. The first Marathon finish adds a short celebratory booth line and confetti once.
 
 ### How a note gets from the song file to the speaker
 
@@ -720,13 +897,93 @@ Brick City has a clinic east of the upper street, past the track. The sign says 
 
 | Visit | Cost in Brick City | What it does |
 |---|---|---|
-| Treatment | 22 coins and 1 energy | Only if you are injured. Cuts 2 nights off the injury. At 0 nights the injury and the sore flag clear. Refuses, and does not take the coins, if the chart is clear. Once a day. |
-| Soft tissue | 10 coins, 0 energy | Clears soreness and takes 12 fatigue off. |
-| Injury screen | Free | Tells you the injury, whether you are sore, and if hard weeks are stacking up. |
+| Treatment | 22 coins and 2 energy | Only if you are injured. Cuts 2 nights off the injury. At 0 nights the injury and the sore flag clear. Refuses, and does not take the coins, if the chart is clear. Once a day. |
+| Soft tissue | 10 coins, 0 energy | Clears soreness and takes 12 fatigue off. It does not clear a blister. |
+| Blister care | 8 coins, 0 energy | Clears a blister and the sore flag that came with it. Refuses, and does not take the coins, if there is no blister. It does not use the once-a-day treatment flag. |
+| Sick visit | 200 coins, 0 energy | Only while you are sick (the rare morning illness). Clears it immediately so you can run again, and removes 90% of current Peak Fitness. The menu asks you to confirm before charging. Refuses, and does not take the coins, if you are healthy or broke. The row only appears while sick. |
+| Injury screen | Free | Tells you the injury, whether you are sick, overtrained, or sore, and if hard weeks are stacking up. |
+
+Blister care is priced under soft tissue in every town. The coin number is on the city record (`clinic.blister` in `src/lib/constants.js`), not on the save, so an old `brick-city-save-v1` file does not need a new field. Sick visit prices live on the same record (`clinic.sick`). Brick City is 200. Summit Hollow is 360, the highest, matching how treatment and soft tissue already scale.
+
+| Town | Blister care |
+|---|---|
+| Brick City | 8 |
+| Ridgeview | 10 |
+| Lakeport | 9 |
+| Mesa Verde Flats | 7 |
+| Flatland | 6 |
+| Summit Hollow | 16 |
+
+Summit Hollow is the expensive one, the same way its treatment (40) and soft tissue (20) already are.
 
 Sleep is what lets you book treatment again. The other cities are not maps yet. Their clinic prices are already written down so the future maps have them. Summit Hollow is the expensive one: treatment is 40 coins, more than Ridgeview, Lakeport, Mesa Verde Flats, or Flatland. That matches the Summit Store, which already sells gear for more than any other city.
 
 An old `brick-city-save-v1` file has no sock slot, no hat, no shakes, and no find counter. Resume fills those with empty and zero. The version stays 1.
+
+## Random life events
+
+Most mornings are quiet. A few things can still roll when you wake up, or when you step into tall grass. There is no separate "event engine." Each event is a small module with named chance constants, and sleep (or a grass step) calls it.
+
+| Event | When it rolls | Where the numbers live |
+|---|---|---|
+| Tall-grass find | Stepping onto a new deep-grass tile | `FIND_CHANCE` / `LOOT` in `src/lib/forage.js` |
+| Sponsor offer | After a strong finish or a letter-quality run | `chanceFor` / `OFFER_GAP_DAYS` in `src/lib/offers.js` |
+| Getting sick | Once per wake, after sleep advances the day | `SICKNESS_*` in `src/lib/sickness.js` |
+| Overtraining | Once per sleep, after overnight Fatigue relief | `OVERTRAIN_*` in `src/lib/overtrain.js` |
+
+### Overtraining
+
+If you go to bed cooked and sleep does not bring Fatigue back under the line, **Peak Fitness slips overnight**. This is not a random roll. Sleep checks Fatigue **after** overnight relief. Only then, if Fatigue is still at or above the threshold, Peak drops by a few percent of its current value (at least 1 point while Peak is above 0). Endurance is not affected. Peak never goes below 0.
+
+Recovery is simple: once Fatigue is under the threshold (a better night, a nap, soft tissue, a protein shake), the overnight Peak cut stops. Peak then rebuilds normally through training. There is no separate "overtrained" flag on the save. The HUD reads current Fatigue.
+
+Feedback:
+
+- While Fatigue is at or above the threshold, the HUD and status sheet show `Overtrained: Peak slipping` (same warn style as SORE / Sick).
+- On a morning Peak actually dropped, sleep dialogue includes a short wake-up line (`Overtrained overnight. Peak slipped from X to Y.`). The usual meter ticker also shows the Peak change.
+- The PT clinic's free Injury screen mentions overtraining when Fatigue is still high.
+
+Sickness can cut Peak on the same morning (natural recovery or a sick visit). That is fine. Both rules may apply. Overtraining does not read the sickness object, so nothing double-books oddly.
+
+| Constant | Default | Meaning |
+|---|---|---|
+| `OVERTRAIN_FATIGUE` | `75` | Fatigue at or above this (after sleep relief) triggers the Peak cut. Matches the in-session Peak blunt in `applyBody`. |
+| `OVERTRAIN_PEAK_FRACTION` | `0.04` | Fraction of current Peak removed each overtrained night (~4%). At Peak 50 that is about −2. |
+
+No new `brick-city-save-v1` fields. Old saves keep working. The version stays 1.
+
+### Getting sick
+
+About once every few in-game weeks to a few months, sleep can wake you sick. The dialogue says `You wake up feeling sick...`. It lasts **2 in-game days**. While sick:
+
+- Every run, workout, and race is blocked with a friendly line.
+- Walking (the neighborhood long walk), eating, napping, shopping, and the clinic still work.
+- The status sheet and the HUD show `Sick: N day(s) left`.
+
+When it ends on its own, **Peak Fitness is cut in half** (50% of the current Peak is removed). A **Sick visit** at any town's PT clinic cures it now so you can run again, but removes **90%** of current Peak instead, and costs coins (200 in Brick City; other towns scale).
+
+The roll is deliberately rare. All the knobs are named constants in `src/lib/sickness.js` so CJ can retune without reading the sleep code:
+
+| Constant | Default | Meaning |
+|---|---|---|
+| `SICKNESS_DAILY_CHANCE` | `1/28` | Chance on an eligible morning |
+| `SICKNESS_MIN_GAP_DAYS` | `21` | Minimum days since the last illness started (~3 weeks) |
+| `SICKNESS_SAFE_DAYS` | `7` | No sickness in the first in-game week of a new save |
+| `SICKNESS_DURATION_DAYS` | `2` | How many full days you stay sick |
+| `SICKNESS_NATURAL_PEAK_LOSS` | `0.5` | Peak fraction removed on natural recovery |
+| `SICKNESS_CLINIC_PEAK_LOSS` | `0.9` | Peak fraction removed by a sick visit |
+
+With the 21-day gap and a 1/28 daily chance, the average gap is about `21 + 28 = 49` days (~7 weeks), inside the 6–8 week aim. The roll also refuses if you just recovered on that same wake (never twice in a row) or if you are already sick.
+
+Save fields: `condition.sickness` (null or `{ daysLeft, note }`) and `calendar.lastIllnessDay`. An old `brick-city-save-v1` file has neither. Resume fills healthy / null. The version stays 1.
+
+### How to add another random event later
+
+1. Put the chance, gap, and duration in **named constants** (a small module next to `sickness.js` is fine).
+2. Hook the roll from one clear place: usually the end of `applySleep` (morning dialogue lines), or a step handler like forage.
+3. Pass `rng` into the roll so tests can force a hit without `Math.random`.
+4. Keep the save on `brick-city-save-v1`. Add fields in `createNewGame`, fill missing ones in `deserialize` / a `normalize*` helper, and leave `SAVE_VERSION` at 1.
+5. Write a short section here, and a `*.test.js` that covers the rarity rules, the gameplay effect, and an old-save load.
 
 ## The coffee shop and Race IQ
 
@@ -783,6 +1040,240 @@ An old `brick-city-save-v1` file has no Race IQ, no cup count, and no Wi-Fi flag
 
 The shop's name is not in the save. The door on the map is the id `cafe`. Resume rebuilds the sign from this file, so a renamed shop does not need a second key or a lookup from an older name.
 
-## What this build does not do yet
+Each Wi-Fi hour also adds 1 to a lifetime counter, `wifiTurns`. Sleep does **not** clear it. That total is what the Cornerstone Pace Club invite checks. An old save has no `wifiTurns`. Resume fills 0. We do not invent past study hours.
 
-The half marathon itself, backyard race events, the other cities, and real-life run logging are in the design and not in this build. The menus mention the locked ones so the path is visible. Shoe sponsors and nutrition sponsors are in this private prototype. The fictional brand ladder in the README is the public-release plan.
+## Bigger Brick City map (beginner)
+
+The overworld used to be **48×46** tiles (2208). It is now **72×66** (4752), about **2.15×** the old area. `TOWN_MAP_COLS` and `TOWN_MAP_ROWS` in `src/game/town.js` are the standard size. Future towns should use the same footprint so camera bounds and tests stay comparable.
+
+What stayed put: every old building, door, trail gate, Remy, Coach Bram, Juniper, and the ranger. Their tile coordinates did not move. What grew: more streets east and south, a longer park trail, and four new landmarks:
+
+| Place | What it is |
+|---|---|
+| Community Garden | East of the clinic spine. Pia Moss's park-trail chore. |
+| Branch Nook | Tiny shelf. Flavor only. Real study is still cafe Wi-Fi. |
+| Brick Kiln Overlook | Old chimney view. Harlan Voss talks bricks. |
+| Cornerstone Pace Club gazebo | Invite-only run club meeting spot. |
+
+If a saved pixel lands out of bounds or inside a wall (map grew, or an old 16px position went wrong), Resume moves you to the **town square** dirt east of the fountain (`TOWN_SQUARE` / `safePlayerPosition`). Home is still the new-game spawn.
+
+## NPC rematches (beginner)
+
+Remy Calder is still the story rival at the track. Four **optional** street / trail opponents live on the bigger map:
+
+| Who | Where |
+|---|---|
+| Tess Quay | Grocery-block sidewalk |
+| Kit Solano | Plaza near the fountain |
+| Otto Venn | Park trail south |
+| Mara Flint | Mountain path (after the gate opens) |
+
+Race one of them once. About **10 in-game days** later (`REMATCH_COOLDOWN_DAYS` in `src/lib/streetRaces.js`, roughly 1–2 weeks) they offer a **just-for-fun rematch**. Rematches never unlock the mountain, the 10K, or the club. The timers live in `state.rematches`. An old save has none. Resume fills `{}`.
+
+Other new NPCs (Ned, Pia, Harlan, Lina, Drew, Sable) give tips, side quests, or club talk. Names are original.
+
+## Cornerstone Pace Club (beginner)
+
+**Invite rule (all three):**
+
+1. Finished the Brick City 5K (`progress.fiveKFinished`)
+2. Finished the Community 10K (`progress.tenKFinished`)
+3. Spent **5** total Wi-Fi hours at Tangentline (`wifiTurns >= 5`). Hours do **not** need to be consecutive.
+
+When the third piece lands, a note delivers the invite (`maybeDeliverRunClubInvite`). Lina Shore at the east gazebo also knows. Stand on the **club** mat to join.
+
+**Once joined:**
+
+- **Weekly group run** — once per `calendar.weekIndex`, costs **3** energy (same as a normal easy run under the +1 energy costs), logs miles, bonus XP, and a short pace bump for a few days.
+- **Member tips** from Drew and Sable.
+- **Side quests:** Pia's garden park-trail loops; Lina's night-city homework.
+
+All bonus numbers live in `src/lib/runclub.js` as `RUN_CLUB_*` constants so CJ can retune without hunting menus.
+
+**Segments + watches:** see **Ridgeview, Flatland, travel, watches, segments, weather, and injuries** below. The club tip string is still `RUN_CLUB_SEGMENT_HOOK` / `runClubSegmentTip()` — the club does not give you a watch.
+
+Save fields: `wifiTurns`, `runClub`, `rematches`. Missing means 0 / not a member / empty timers. Version stays **1**.
+
+## Ridgeview, Flatland, travel, watches, segments, weather, and injuries
+
+This section is for CJ. It explains the city-travel update in plain language. Tunable numbers live in named constants so you can retune without hunting menus.
+
+### Unlocking the road to Ridgeview
+
+Finish **both** the Brick City Half and the Brick City Marathon (`progress.halfFinished` and `progress.marathonFinished`). Until then the depot road row stays locked and explains what is missing.
+
+The **first** trip is a walkable **road map** (`road-brick-ridgeview`) with optional street-race challengers (Joss Ember, Quill March). You can race or walk past. Arriving in Ridgeview the first time:
+
+1. Calls the same shelf unlock as `arriveInCity` (so Ridgeview brand catalogs open)
+2. Sets `state.city` and `state.mapId` to `ridgeview`
+3. **Dylan Broman** greets you (city guide)
+
+After a city is in `citiesReached`, every town **depot** offers **fast travel** between discovered cities for `FAST_TRAVEL_ENERGY` (2) energy, `FAST_TRAVEL_FATIGUE` (4), and a small food hit. You can still walk the road.
+
+A city already listed in `citiesReached` opens its road even when the race flags are still false. Walking here for real writes that list after the races, so a normal save does not skip them. The `PASSPORT` nick name writes the full list on purpose and leaves `halfFinished` and the Ridgeview premier flags false. Lakeport, Mesa Verde Flats, and Summit Hollow get the same shelf stamp. They are not maps, so the bus does not offer them. See **Cheat codes (Nick Names)**.
+
+### Ridgeview town
+
+Built at `TOWN_MAP_COLS` × `TOWN_MAP_ROWS` (72×66). Same core locations every town has: inn/home, grocery, gym, run store, clinic, cafe (Wi-Fi + forecast), depot, trails/park, track, activity board. Mountain flavor and NPCs (Dylan, Cedar Pike, Nessa Quill, Wren Vale at the south trailhead, Lane Holt at the track booth). The park mat stays at `(12, 36)`; a wooden TRAILS board, paint-only rail fence, and Wren mark the entrance (see **Town park entrances**). The track mat stays at `(43, 34)`; a wooden TRACK board and Lane mark that booth (see **Ridgeview track entrance**). No new save fields.
+
+**Premier mountain races** (progressive):
+
+| Race | Energy | Extra days | Overall XP | Coins | Fatigue | Unlocks when |
+|---|---|---|---|---|---|---|
+| Ridgeview 50K | 7 | 0 | 220 | 160 | 55 | Lv 18 + Marathon finished |
+| Ridgeview 100K | 8 | 1 | 320 | 240 | 70 | Lv 22 + 50K finished |
+| Ridgeview 100 Mile | 10 | 1 | 450 | 360 | 85 | Lv 26 + 100K finished |
+| Ridgeview 200 Mile | 10 | 2 | 700 | 550 | 95 | Lv 30 + 100 Mile finished |
+
+Compare to the Marathon: 6 energy / 170 XP / 120 coins. First finish of each premier celebrates like the marathon. Flags: `ridge50kFinished`, `ridge100kFinished`, `ridge100mFinished`, `ridge200mFinished` (missing → `false`).
+
+### Road to Flatland
+
+Finish **all four** Ridgeview premiers. Same walk-first road (`road-ridgeview-flatland`) with optional challengers (Soren Vale, Breeze Dalton), then depot fast travel. **Dark Mowdle** greets you on first arrival.
+
+### Flatland backyard ultras
+
+Practice yard + three premier yards. Format: **4.167 miles** every hour (`BACKYARD_LOOP_MILES`). Menu loop: continue or stop. Fatigue rises each loop; fail chance rises with fatigue. Reward scales with loops; last one standing wins premiers.
+
+| Event | Energy | Field loops | Gate |
+|---|---|---|---|
+| Practice Yard | 4 | 6 | Lv 1 |
+| Big's Backyard | 6 | 12 | Lv 18 |
+| BPN Go One More | 7 | 16 | Lv 22 + Big's finished |
+| Storm City Backyard | 8 | 20 | Lv 26 + BPN finished |
+
+Save: `backyardPracticeBest` (number, default 0), `bigsBackyardFinished`, `bpnGoOneMoreFinished`, `stormCityBackyardFinished` (bool, default false).
+
+### Running watches and segments
+
+Rare watches drop in Ridgeview / Flatland tall grass (`trail-pulse`, `ridge-chrono`, `yard-beacon`). Owning any watch unlocks:
+
+- **GPS map** (pause menu → GPS map)
+- **Segment logging** when a run covers a named segment
+
+Segments are original names (not Strava). Each has a Local Legend NPC time. Beat it for `SEGMENT_LEGEND_COINS` (24) and XP. Menu: pause → Segments. PRs live in `state.segments` (missing → `{}`). The run club does **not** give a watch; club tips mention segments once you own one (`runClubSegmentTip`).
+
+### Weather
+
+Each sleep rolls tomorrow → today. Weights in `WEATHER_WEIGHTS`: clear ~70%, heat/storm/wind less, ice rare (higher in cold season, first 20 days of each 60-day cycle). HUD shows today's weather. Cafe → Weather forecast shows today + tomorrow. Weather adds to injury chance (`WEATHER_INJURY_CHANCE`). Missing save fields → clear / clear.
+
+### Injury types
+
+On top of blisters / night-run strikes / soreness, a finished run can roll a typed injury. Base chance `INJURY_BASE_CHANCE` (0.03), plus weather, high fatigue (70 / 85), hard sessions, and night risk.
+
+| Type | Days | Blocks running? | Clinic cost |
+|---|---|---|---|
+| Muscle cramp | 1 | No | 0.5 × city treatment |
+| Muscle pull | 3 | Yes | 0.85 × |
+| Achilles soreness | 5 | No (pace penalty) | 1.0 × |
+| Knee strain | 7 | Yes | 1.25 × |
+| Concussion | 4 | Yes (trail only, rare) | 1.5 × |
+
+Clinic treatment removes `INJURY_CLINIC_NIGHTS` (2) nights per visit (once per day). Summit Hollow still uses its higher `clinic.treatment` base, so typed costs stay higher there.
+
+### Save compatibility
+
+Version stays **`brick-city-save-v1`**. New fields get safe defaults on load: `mapId`, `weather`, `segments`, `gear.watch` / `ownedWatches`, Ridgeview/Flatland progress flags, `backyardSession`. See `deserialize` in `src/lib/save.js`.
+
+### Files to read
+
+| File | Role |
+|---|---|
+| `src/lib/travel.js` / `travelActions.js` | Road unlocks, depot bus |
+| `src/lib/trailRaces.js` | Ridgeview premiers |
+| `src/lib/backyard.js` | Flatland yards |
+| `src/lib/watches.js` / `segments.js` | Watches + Local Legend |
+| `src/lib/weather.js` / `injuries.js` | Sky + injury types |
+| `src/game/maps/*` | Ridgeview, Flatland, roads |
+| `src/game/town.js` | `buildActiveWorld`, `cityMaps()` |
+
+### What is still later
+
+Lakeport, Mesa Verde Flats, Summit Hollow maps, and real-life run logging are still design-only. Shoe / nutrition / gear sponsors stay as in this private prototype.
+
+## Town layouts
+
+Each built town owns its own street plan. Ridgeview and Flatland no longer call `stampCoreTown` (that helper copied Brick City's door grid and then painted sidewalks across asphalt). Layout data lives in `src/game/maps/layouts/`:
+
+| Town | Layout feel |
+|---|---|
+| Brick City | Baseline grid in `town.js` — double-tile streets, plaza, track oval east of the booth, mountain switchbacks north |
+| Ridgeview | Winding valley asphalt, compact plaza with church + race arch, Gold Rush storefronts on one historic stretch, chalets on the slopes, switchback dirt north, park loops south with a marked trailhead (TRAILS sign, rail fence, Wren Vale), track booth marked with a TRACK board and Lane Holt |
+| Flatland | One big country crossroads, small NW building cluster, long farm roads, open field patches in the quadrants, practice yard on an east spur |
+| Lakeport / Mesa Verde / Summit Hollow | Still unbuilt |
+
+`layoutEngine.js` stamps a layout object (`roads`, `track`, `scatters`) onto a blank grass grid. Sidewalks (`s`) stop one tile before asphalt so curbs stay continuous — `roadInterruptions` fails if an `s` sits between two `r` cells. `sidewalkStubs` fails if a sidewalk tip dead-ends into grass (door mats and city-sign pads are allowed tips). Every town shares the same closed `TRACK_ROWS` oval so lane corners never chop mid-tile.
+
+### Plain gray roads
+
+CJ's call after the unique-layout redesign: **every town's streets are plain gray asphalt.** Layout data stamps only the walkable letter `r` (never a separate crosswalk / zebra / hash tile). `paintAsphaltTile` in `art.js` draws the gray slab, a little texture, and curbs — and stops there. White zebra bands and lane dashes used to fire from a neighbor heuristic; once sidewalks sat beside roads in every town, that paint covered whole intersections and long street runs. Sidewalks (`s`), the red track (`k`), and dirt trails stay as they were. Collision, warps, and door mats did not change. Saves stay on `brick-city-save-v1`.
+
+**Save compatibility.** Version stays `brick-city-save-v1`. `safePlayerPosition` falls back to the active world's home mat (then nearest walkable, then town square) when a saved pixel lands in a wall after a layout move.
+
+**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint, that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat, that the track booth has a TRACK board plus an NPC beside the start mat without covering that mat or the sidewalk up to it, and that the removed rock piles, loose fence, and kiln stay gone without opening the sidewalk beside them.
+
+### Town park entrances
+
+A town park has to *look* like a park from the street — not only own a gold mat. Brick City set the pattern; Ridgeview matches it in mountain paint without moving its trail size or route.
+
+| Piece | Brick City | Ridgeview |
+|---|---|---|
+| Activation mat | `PLACES` park at `(18, 22)` | `RIDGEVIEW_PLACES` park at `(12, 36)` — unchanged |
+| Name board | Cream `PARK` board in `sceneryLayout()` on the road row above the rails | Wooden alpine `TRAILS` trailhead board from `RIDGEVIEW_PARK_ENTRANCE` (cedar posts + plank + peak cap) |
+| Outline | Paint-only wood rails in `sceneryLayout()` with north/south gaps | Paint-only rustic rails that **frame the dirt spine + gold mat** (east rail at `tx` 14, not a far grass paddock); dirt gaps on `tx` 12–13; west rail keeps a three-tile **gym door gate** at `(10, 36–38)` so the orange doormat stays clear |
+| Guide NPC | Juniper near the dirt loop (flavor) | **Wren Vale** (`chat-wren`) on the sidewalk tile west of the mat — adjacent, never on the mat or the spine |
+
+**How to define one.** Put entrance data next to the town layout (`RIDGEVIEW_PARK_ENTRANCE` in `layouts/ridgeviewLayout.js`): `mat` (must match the park place), `sign` (id/text/tile), `fences` (tile rails with `kind` + `len`), and `gate` (tiles the rails must not paint — dirt openings **and** any shop-door break like the gym). Split a long rail into two segments when a door needs a clean gate; do not leave a half-rail that looks broken. `sceneryLayoutForWorld()` turns that into pixel boards/rails; `renderWorld` paints rails first, then the trailhead board. Do **not** put park rails in `landmarks` — landmarks block feet. Keep the east rail tight to the trail so empty meadow stays outside the fence. Saves stay on `brick-city-save-v1` (no new fields).
+
+### Ridgeview track entrance
+
+The local track already started runs on a gold mat. What it lacked was a picture and a person, which is what the trailhead got. There is no fence here. The red oval is the outline, and a rail would sit on top of the prop cleanup happening in a separate change.
+
+| Piece | Where |
+|---|---|
+| Activation mat | `RIDGEVIEW_PLACES` track at `(43, 34)` — the south tip of the sidewalk spur west of the oval. Unchanged. Press A here for intervals and the local races. |
+| Name board | Wooden `TRACK` board from `RIDGEVIEW_TRACK_ENTRANCE`. Same posts, plank, and peak cap as the TRAILS board. The plank stripe is the lane red (`#c43c34`) so it does not look like a second trailhead. Anchored at `(41, 32)` so the two-tile-wide paint stays west of the sidewalk column and off the mat. Paint only — not a landmark. |
+| Fence | None. |
+| Guide NPC | **Lane Holt** (`chat-lane`), coach kit, on the grass immediately west of the mat `(42, 34)`, facing the mat. He is not on the mat and not on the sidewalk, so the walk down from the valley road and the step onto the west lane stay open. |
+
+The two older track interact tiles north of the oval (`RIDGEVIEW_TRACK_SIGNS` at `(44, 31)` and `(45, 31)`) still open the same menu. They are not the booth sign.
+
+Lane's line points at the mat the way Wren's does: "Track runs start on that gold mat beside me." Saves stay on `brick-city-save-v1`. The board and the NPC are map data. An old blob does not store them, and load rebuilds the town.
+
+## Building composition
+
+Building drawers used to mix relative offsets (`ox`, `oy`) with absolute window lists from `lighting.js` (`panes()`). After towns moved their footprints, those absolute panes landed on the wrong wall — stacked on top of the relative windows, or floating beside the door. Theme restyles from PR #31 drew a second set of pieces on the same idea.
+
+`src/game/buildingKit.js` is the single source of truth. Every shop building (`home`, `grocery`, `gym`, `store`, `clinic`, `cafe`) has one composition: roof, wall, door, windows, optional awning — all in pixels relative to the building origin. Brick City and Ridgeview drawers read the same boxes; only the paint (brick vs chalet / Auburn) changes. Night window glows in `lighting.js` offset the same relative panes by each building's map origin.
+
+**Audit.** `buildingKit.test.js` asserts exactly one door, no overlapping windows, roof aligned to wall width, and every part inside the tile footprint — for every building type, on every built town.
+
+## Town themes and palettes
+
+Each overworld can look different without sharing one door grid. `src/game/townThemes.js` holds one theme per map id:
+
+| Map | Ground | Trees | Buildings |
+|---|---|---|---|
+| Brick City | Bright lawn green | Round canopy | Original brick / wood drawers |
+| Ridgeview | Cool alpine green + golden meadow patches | Tall conifers (spruce / pine) | Chamonix chalets (slate roof, cream plaster, dark wood) and Auburn Gold Rush false-front shops |
+| Flatland | Slightly warmer farm lawn | Round (same drawers as Brick City for now) | Brick City drawers |
+
+`renderWorld` in `art.js` calls `themeFor(world.id)` once and sets `activeTheme`. Tile drawers (grass, deep grass, trees, pebble, rocks, infield) read those colors. Ridgeview also paints `"x"` trail pads as dusty pebble paths instead of asphalt. Building drawers branch on `buildingStyle`: `"ridgeview"` uses the chalet / Auburn painters; `"brick-city"` keeps the original functions so Brick City's look does not change. Both styles pull geometry from `buildingKit.js`.
+
+Ridgeview landmarks that stay: a white plaza **church** with steeple and onion-dome cap (landmark only — not a shop or race menu), a race arch with original "RIDGE" text, two yellow **TRAIL** posts (switchback start, and the south meadow), and a small garden east of the clinic (beds, watering can, scarecrow). The south **trailhead park entrance** (sign + rails) is scenery paint from `RIDGEVIEW_PARK_ENTRANCE`, not a landmark block — see **Town park entrances** above. The **track booth** TRACK board is the same kind of scenery paint (`RIDGEVIEW_TRACK_ENTRANCE`), with no rails — see **Ridgeview track entrance**. Granite along the switchbacks is the ground letter `"o"` (one boulder on grass), not a landmark.
+
+A few props were stray paint and are gone. Nothing was added to the save.
+
+| What | Where | Why it went |
+|---|---|---|
+| Rock pile (the double gray slab) | Grass at `(46, 24)`, 2×2, just west of the sidewalk at x=49 and north of the sidewalk at y=27 | The drawer was a small gray rectangle stacked on a wider gray slab, both with a dark outline. Same picture at `(8, 28)`. |
+| Short wood fence | Grass at `(3, 32)`, above the gym | Three tiles of rail with nothing to fence. The trailhead rails are the park fence. |
+| Kiln block | Grass at `(58, 26)`, above the east road | Solid red rectangle, no kiln door and no path. |
+| Gray peak scraps | Five stacks along the top pine row | Three gray rectangles each, painted into the trees. They read as leftover slabs, not mountains. |
+| Cobble patch by the church | Plaza tiles `(22–23, 18–19)` | `dirtStyle` in `art.js` still uses Brick City's cobble box. Ridgeview's plaza crossed the corner, so those tiles were gray cobble while the rest of the plaza was mixed pebble and pale steps. Ridgeview `"d"` is now the same dusty pebble as its trails. |
+
+Those landmarks were solid, and they sat on ordinary lawn (`g`). Lawn is not a path. The walkable letters are roads (`r`), sidewalks (`s`), dirt (`d` / `x`), the track (`k` / `i`), and tall grass (`h`). The tiles stay blocked the same way the rest of the lawn is, so deleting the picture does not open a hole through the grass and does not trap someone who was on the sidewalk beside the slab. An old `brick-city-save-v1` file does not store props. `safePlayerPosition` still nudges a pixel that lands in a wall.
+
+Flatland was not edited. It still has its own `kiln-stack` (a red block on grass above a road, same drawer, no kiln place). Its dirt plaza also still runs through `dirtStyle`: the whole rect sits inside Brick City's cobble box, so that plaza is cobblestone. That is uniform, not Ridgeview's stray corner, so it was left alone.
+
+Inspiration mood (original pixels only, no real logos): Chamonix, France (UTMB) and Auburn, California (Western States finish) — alpine greens, slate roofs, cream walls, and Gold Rush brick storefronts. Accent teal / white / black comes from trail-runner kit colors, not a brand mark.

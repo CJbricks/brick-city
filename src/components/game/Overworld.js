@@ -37,13 +37,14 @@ import { CONFETTI_MS, pieceCount, spawnPieces, stepPieces } from "@/game/confett
 import {
   TILE,
   activationTiles,
-  buildWorld,
+  buildActiveWorld,
   footBlocked,
   lookupInteract,
   noteArrival,
   tileOf,
   worldPixelSize,
 } from "@/game/town";
+import { currentMapId } from "@/lib/travel";
 import { forageArea } from "@/lib/forage";
 import { MOODS, glowAnchors, lightingForSlot } from "@/lib/lighting";
 
@@ -225,7 +226,9 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         grades = [];
       }
 
-      const lights = glowAnchors();
+      // Rebuilt in syncMap when the active town changes so window glows
+      // follow each map's building footprints (buildingKit relative panes).
+      let lights = glowAnchors();
       const sheetCache = new Map();
       function framesFor(palette, gender) {
         // carry and carryKind are in the key so a new gear deal, or
@@ -318,7 +321,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
       function syncActors() {
         const game = propsRef.current.game;
         if (!game) return;
-        worldRef.current = buildWorld(game);
+        worldRef.current = buildActiveWorld(game);
         padKeys = new Set(activationTiles(worldRef.current).map((tile) => `${tile.tx},${tile.ty}`));
         sparkles = shimmerSpots(worldRef.current.ground);
         for (const sprite of npcSprites) sprite.destroy();
@@ -337,7 +340,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
       function syncMap(frame) {
         const game = propsRef.current.game;
         if (!game) return;
-        const key = `${(game.milestones || []).join(",")}|${propsRef.current.mountainOpen ? 1 : 0}`;
+        const key = `${currentMapId(game)}|${(game.milestones || []).join(",")}|${propsRef.current.mountainOpen ? 1 : 0}`;
         if (key !== mapKey) {
           mapKey = key;
           for (const texture of mapFrames) texture.destroy(true);
@@ -348,6 +351,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
             return texture;
           });
           syncActors();
+          lights = glowAnchors(worldRef.current?.buildings);
         }
         if (mapFrames[frame]) mapSprite.texture = mapFrames[frame];
       }
@@ -401,13 +405,15 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
           arrival = here;
           jumped.current = false;
         } else {
-          const stepOn = noteArrival(arrival, here, moving && !frozen);
+          // Pass this map's places so a Ridgeview / Flatland mat still
+          // auto-opens after layouts moved the door tiles.
+          const stepOn = noteArrival(arrival, here, moving && !frozen, collision?.places);
           const changed = arrival && (arrival.tx !== here.tx || arrival.ty !== here.ty);
           arrival = stepOn.previous;
           if (stepOn.entered) {
             held.current = { up: false, down: false, left: false, right: false };
             live.onEnter?.(stepOn.entered);
-          } else if (changed && moving && !frozen && collision.ground[here.ty]?.[here.tx] === "h" && forageArea(here.tx, here.ty)) {
+          } else if (changed && moving && !frozen && collision.ground[here.ty]?.[here.tx] === "h" && forageArea(here.tx, here.ty, game)) {
             // A new tile of deep grass, not every pixel of the same tile.
             // The find itself is pure (forage.js). This only notices the step.
             live.onGrass?.(here);

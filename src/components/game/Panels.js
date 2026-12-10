@@ -17,13 +17,16 @@ import { useEffect, useRef } from "react";
 import { Box, Button, Stack, Text } from "@chakra-ui/react";
 import { renderWorld } from "@/game/art";
 import { Icon } from "@/components/game/Hud";
-import { COLS, PLACES, ROWS, placeIsLocked, spawnFor } from "@/game/town";
-import { ATTRIBUTES, CITY_INFO, TRACKS } from "@/lib/constants";
+import { COLS, ROWS, placeIsLocked, placesFor, spawnFor } from "@/game/town";
+import { ATTRIBUTES, CITY_INFO, TRACKS, cityById } from "@/lib/constants";
+import { hasWatch } from "@/lib/watches";
 import { RACES, describeLoadout, readiness } from "@/lib/race";
 import { readRaceIq } from "@/lib/cafe";
 import { attributeLevel, levelProgress, trackRank } from "@/lib/xp";
 import { runnerLevel, mountainStatus, describeNeeds } from "@/lib/unlocks";
-import { calendarView } from "@/lib/activities";
+import { calendarView, fiveKPbLine } from "@/lib/activities";
+import { isOvertrained, overtrainingStatusLine } from "@/lib/overtrain";
+import { isSick, sicknessStatusLine } from "@/lib/sickness";
 
 function Window({ title, children, testId }) {
   return (
@@ -34,15 +37,16 @@ function Window({ title, children, testId }) {
   );
 }
 
-function CityPlaque() {
+function CityPlaque({ cityId } = {}) {
+  const info = cityId ? cityById(cityId) : CITY_INFO;
   return (
     <p className="city-plaque" data-testid="city-plaque">
-      {`${CITY_INFO.name} · "${CITY_INFO.motto}"`}
+      {`${info.name} · "${info.motto}"`}
     </p>
   );
 }
 
-export function MenuList({ title, intro, introTestId, items, index, onPick, testId }) {
+export function MenuList({ title, intro, introTestId, items, index, onPick, onTab, tabs, testId }) {
   const listRef = useRef(null);
   useEffect(() => {
     const selected = listRef.current?.querySelector(".selected");
@@ -52,9 +56,21 @@ export function MenuList({ title, intro, introTestId, items, index, onPick, test
     <Window title={title} testId={testId || "menu"}>
       <CityPlaque />
       {intro ? <p data-testid={introTestId || undefined}>{intro}</p> : null}
-      {/* The list scrolls inside the window so the A/B line stays put
-          on a phone. A trail wall is longer than the screen. */}
-      <div className="menu-scroll" ref={listRef}>
+      {tabs?.length ? (
+        <div className="shop-tabs" data-testid="shop-tabs">
+          {tabs.map((tab) => (
+            <button
+              key={tab.label}
+              type="button"
+              className={tab.active ? "shop-tab selected" : "shop-tab"}
+              onClick={() => onTab?.(tab.action)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div ref={listRef}>
         {items.map((item, itemIndex) => (
           <button
             key={`${item.label}-${itemIndex}`}
@@ -72,7 +88,7 @@ export function MenuList({ title, intro, introTestId, items, index, onPick, test
           </button>
         ))}
       </div>
-      <p className="menu-detail">A confirm · B back</p>
+      <p className="menu-detail">{tabs?.length ? "Left and right change category · A confirm · B back" : "A confirm · B back"}</p>
     </Window>
   );
 }
@@ -132,8 +148,10 @@ export function RaceView({ game, raceId, onRun, onBack }) {
   );
 }
 
-export function MapView({ game, index, onHover, onTravel, onSave, saveNote }) {
+export function MapView({ game, index, onHover, onTravel, onSave, saveNote, gps }) {
   const canvasRef = useRef(null);
+  const places = placesFor(game);
+  const city = cityById(game.city);
   useEffect(() => {
     const target = canvasRef.current;
     if (!target) return;
@@ -143,17 +161,30 @@ export function MapView({ game, index, onHover, onTravel, onSave, saveNote }) {
     const ctx = target.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(painted, 0, 0);
-  }, [game]);
+    // GPS watch overlay: mark the runner and discovered place pins.
+    if (gps && hasWatch(game) && game.position) {
+      const px = game.position.x;
+      const py = game.position.y;
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fillRect(Math.round(px) - 4, Math.round(py) - 4, 8, 8);
+      ctx.fillStyle = "#fff8ea";
+      ctx.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4);
+    }
+  }, [game, gps]);
 
   return (
-    <Window title="Brick City" testId="town-map">
-      <CityPlaque />
-      <p>Unlocked places travel. The mountain stays grey until the ranger opens it.</p>
+    <Window title={gps ? `GPS · ${city.name}` : city.name} testId="town-map">
+      <CityPlaque cityId={game.city} />
+      <p>
+        {gps
+          ? "Watch GPS overview. Blue square is you. Pins are places."
+          : "Unlocked places travel. The mountain stays grey until the ranger opens it."}
+      </p>
       <Button className="gbc-btn" data-testid="map-save" onClick={onSave}>Save Game</Button>
       {saveNote ? <p data-testid="map-save-note">{saveNote}</p> : null}
       <div className="map-stage">
         <canvas ref={canvasRef} className="map-canvas" />
-        {PLACES.map((place, placeIndex) => {
+        {places.map((place, placeIndex) => {
           const locked = placeIsLocked(place, game);
           return (
             <button
@@ -168,7 +199,7 @@ export function MapView({ game, index, onHover, onTravel, onSave, saveNote }) {
           );
         })}
       </div>
-      {PLACES.map((place, placeIndex) => {
+      {places.map((place, placeIndex) => {
         const locked = placeIsLocked(place, game);
         const detail = locked ? describeNeeds(mountainStatus(game).needs) : "Open";
         return (
@@ -187,8 +218,8 @@ export function MapView({ game, index, onHover, onTravel, onSave, saveNote }) {
   );
 }
 
-export function travelSpawn(place) {
-  return spawnFor(place.id);
+export function travelSpawn(place, game) {
+  return spawnFor(place.id, game);
 }
 
 export function StatusView({ game, onClose, onSponsors }) {
@@ -202,12 +233,19 @@ export function StatusView({ game, onClose, onSponsors }) {
       {game.condition.injury ? (
         <p className="warn">{`${game.condition.injury.name}. ${game.condition.injury.note} ${game.condition.injury.daysLeft} night(s) left.`}</p>
       ) : null}
+      {isSick(game) ? (
+        <p className="warn" data-testid="status-sick">{sicknessStatusLine(game)}</p>
+      ) : null}
+      {isOvertrained(game) ? (
+        <p className="warn" data-testid="status-overtrained">{overtrainingStatusLine()}</p>
+      ) : null}
       <div className="stat-grid">
         {ATTRIBUTES.map((attr) => (
           <span key={attr.id}>{`${attr.name}  Lv ${attributeLevel(game.attributes[attr.id])}`}</span>
         ))}
       </div>
       <p data-testid="race-iq">{`Race IQ ${readRaceIq(game)}`}</p>
+      <p data-testid="fivek-pb">{fiveKPbLine(game)}</p>
       {game.condition?.coffeeNext === "boost" ? <p>Coffee: a small pace bump on the next run.</p> : null}
       {game.condition?.coffeeNext === "jitter" ? (
         <p className="warn">Jittery. The next run pays a small pace penalty.</p>
@@ -280,6 +318,7 @@ export function HelpView({ onClose }) {
       <p>Shoes change one style and cost you in the others. A belt is +5 max nutrition. A vest is +10, with a small penalty in short road races. Socks and a hat trim a little fatigue.</p>
       <p>Tall grass in the park and on the mountain trail can hide a find. The PT clinic treats a real injury. A protein shake only eases soreness.</p>
       <p>The coffee shop sells a cup, a pastry, and an hour of Wi-Fi. Two cups help the next run. A third makes you jittery. Wi-Fi raises Race IQ. That number is on this status sheet, not the corner card.</p>
+      <p>The activity board in the town square lists three neighborhood runs and a long walk. Runs cost 2 energy, or 3 for the speed work. The walk costs 1. It is not a run. The 5K is a solo time trial. Your best 5K time is on the status sheet.</p>
       <p>Brands offer deals after a result. Accept or decline in Sponsors. An offer lasts 3 days. You can hold one shoe sponsor, one nutrition sponsor, and one gear sponsor. A gear deal covers the belt and vest from that brand.</p>
       <Button className="gbc-btn" onClick={onClose}>Close</Button>
     </Window>

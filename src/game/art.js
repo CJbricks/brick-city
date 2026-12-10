@@ -15,6 +15,12 @@
  * CSS scale them with nearest-neighbor filtering. That is what keeps the
  * edges crisp instead of blurry.
  *
+ * Town look comes from townThemes.js. renderWorld sets activeTheme from
+ * the current map id. Brick City keeps the original lawn and building
+ * drawers. Ridgeview swaps alpine grass, conifers, Chamonix chalets,
+ * and Auburn false-front shops — same door pixels, different paint.
+ * See "Town themes and palettes" in docs/NOTES.md.
+ *
  * The blue-striped "BC" post is the town welcome sign. town.js lists
  * exactly one, beside Home. The HOME / GROCERY / GYM boards (and PARK,
  * TRACK, MOUNTAIN, DEPOT) are a different picture: they name that
@@ -29,6 +35,38 @@
  * activationTiles() from town.js, which is the same grid A checks.
  * A mat is only drawn where you can stand and press A.
  *
+ * The activity board is an original kiosk: a cedar post, a plywood
+ * face, and three painted stripes for the three neighborhood runs.
+ * It is not a badge, a logo, or a sign copied from another game.
+ * sceneryLayout owns its rectangle so the picture stays on the post.
+ *
+ * Tile and prop detail (garden beds, shed, scarecrow, planters, benches,
+ * mailboxes, bike racks) is also original fillRect art. Solid footprints
+ * live in LANDMARKS in town.js so collision and paint stay on the same
+ * tiles. Pure decoration (a mailbox beside a door, a bench under a cafe
+ * window) is drawn inside the building rectangle and does not block a
+ * tile. See "Tile and prop detail" in docs/NOTES.md.
+ *
+ * Roads are plain gray asphalt in every town. drawRoad paints the slab,
+ * a little texture, and curbs — no zebra hashes, no lane dashes. Unique
+ * layouts put sidewalks beside streets often; the old neighbor heuristic
+ * then stamped white stripes down whole blocks. Collision stays "r".
+ * See "Plain gray roads" in docs/NOTES.md.
+ *
+ * dirtStyle (cobble plaza, pebble trails) is Brick City's absolute tile
+ * boxes. Ridgeview's plaza letter is "d" too, but those boxes clipped a
+ * cobble patch onto the church. Ridgeview "d" is painted as pebble
+ * instead. Flatland still goes through dirtStyle. See "Town themes and
+ * palettes" in docs/NOTES.md.
+ *
+ * Ridgeview's south trailhead reuses the Brick City park idea (board +
+ * rail fence + gate gap) with alpine paint: a wooden TRAILS trailhead
+ * sign and rustic rails from RIDGEVIEW_PARK_ENTRANCE. Rails are paint
+ * only — same as Brick City's park fences — so the dirt spine stays
+ * walkable. The track booth uses that same wooden board (TRACK, lane-red
+ * stripe, no rails) from RIDGEVIEW_TRACK_ENTRANCE. See "Town park
+ * entrances" and "Ridgeview track entrance" in docs/NOTES.md.
+ *
  * Runner letters (the pictures are drawn as text so the outline is easy
  * to see in the source):
  *   o outline   C cap   P panel   B brim   H hair
@@ -39,9 +77,15 @@
  * lit edge and the shaded edge. That is the 3-tone shading.
  */
 
-import { BUILDINGS, CITY_SIGNS, COLS, ROWS, TILE, activationTiles, buildWorld } from "@/game/town";
+import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, COLS, LANDMARKS, ROWS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
+import { compositionFor } from "@/game/buildingKit";
+import { RIDGEVIEW_PARK_ENTRANCE, RIDGEVIEW_TRACK_ENTRANCE } from "@/game/maps/layouts/ridgeviewLayout";
 import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
+import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
+
+/** Set once per renderWorld so tile and building drawers share one look. */
+let activeTheme = BRICK_CITY_THEME;
 import { hatById } from "@/lib/catalog";
 import { sponsoredCarry } from "@/lib/sponsors";
 
@@ -781,31 +825,36 @@ function drawDeepGrass(ctx, px, py, x, y) {
   // Darker and taller than the town lawn, so a step reads as wild grass
   // the way a handheld RPG's tall grass does. These pixels are original.
   // They are not a copy of any other game's grass tile.
+  const theme = activeTheme;
   const n = hash(x, y);
-  const base = (x + y) % 2 === 0 ? "#1b5c24" : "#14491c";
+  const base = (x + y) % 2 === 0 ? theme.deepGrassA : theme.deepGrassB;
   ink(ctx, px, py, TILE, TILE, base);
   const blades = [[3, 4], [9, 12], [16, 6], [24, 14], [7, 20], [20, 22], [13, 8]];
   blades.forEach(([bx, by], index) => {
     const height = 9 + (index % 3) * 2;
-    ink(ctx, px + bx, py + by, 2, height, "#0c3014");
-    ink(ctx, px + bx, py + by, 1, height - 3, "#3d8f3a");
-    if (index % 2 === 0) ink(ctx, px + bx + 2, py + by + 3, 1, height - 4, "#163e18");
+    ink(ctx, px + bx, py + by, 2, height, theme.deepBlade);
+    ink(ctx, px + bx, py + by, 1, height - 3, theme.deepLit);
+    if (index % 2 === 0) ink(ctx, px + bx + 2, py + by + 3, 1, height - 4, theme.deepShade);
   });
-  if (n % 3 === 0) ink(ctx, px + 8, py + 5, 2, 2, "#d7e27a");
-  if (n % 4 === 0) ink(ctx, px + 22, py + 16, 2, 2, "#e6d27a");
+  if (n % 3 === 0) ink(ctx, px + 8, py + 5, 2, 2, theme.deepSeedA);
+  if (n % 4 === 0) ink(ctx, px + 22, py + 16, 2, 2, theme.deepSeedB);
 }
 
 function drawGrass(ctx, px, py, x, y) {
+  const theme = activeTheme;
   const n = hash(x, y);
-  const base = (x + y) % 2 === 0 ? "#4ea33b" : "#59b246";
+  // Ridgeview: cooler alpine base, with golden meadow patches by salt.
+  let base = (x + y) % 2 === 0 ? theme.grassA : theme.grassB;
+  if (theme.id === "ridgeview" && n % 7 === 0) base = "#c4a24a";
+  if (theme.id === "ridgeview" && n % 11 === 0) base = "#b87838";
   ink(ctx, px, py, TILE, TILE, base);
-  ink(ctx, px + (n % 18), py + ((n >>> 3) % 16), 4, 2, "#78d15e");
-  ink(ctx, px + ((n >>> 6) % 20), py + ((n >>> 9) % 18), 3, 2, "#3b8a2e");
+  ink(ctx, px + (n % 18), py + ((n >>> 3) % 16), 4, 2, theme.grassLit);
+  ink(ctx, px + ((n >>> 6) % 20), py + ((n >>> 9) % 18), 3, 2, theme.grassShade);
   const blades = [[3, 7], [12, 20], [22, 8], [8, 26], [26, 18]];
   blades.forEach(([bx, by], index) => {
     if ((n >>> index) & 1) return;
-    ink(ctx, px + bx, py + by, 1, 3, "#245c22");
-    ink(ctx, px + bx + 1, py + by + 1, 1, 2, "#b6e88a");
+    ink(ctx, px + bx, py + by, 1, 3, theme.grassBlade);
+    ink(ctx, px + bx + 1, py + by + 1, 1, 2, theme.grassTip);
   });
   if (n % 6 === 0) drawFlower(ctx, px + 8 + (n % 10), py + 8 + ((n >>> 4) % 12), n);
   if (n % 9 === 0) drawFlower(ctx, px + 18, py + 22, n >>> 2);
@@ -819,65 +868,76 @@ function drawFlowerBed(ctx, px, py, x, y) {
   drawFlower(ctx, px + 24, py + 16, y + 4);
 }
 
-function isRoad(code) {
-  return code === "r" || code === "x";
+/** Sidewalk counts as pavement so a curb is not drawn against a door path. */
+function isPavement(code) {
+  return code === "r" || code === "x" || code === "s" || code === "d" || code === "k";
 }
 
-function drawRoad(ctx, px, py, x, y, ground) {
+/**
+ * Old zebra / lane-dash whites. Kept as an empty list so tests can prove
+ * drawRoad never paints them again. Crosswalk paint lived only in art —
+ * there was never a separate ground letter for hashes.
+ */
+export const ROAD_MARKING_COLORS = [];
+
+/**
+ * Paint one asphalt tile: plain gray slab + light texture + curbs.
+ * No white crosswalk hashes, no zebra bands, no center-line dashes.
+ * Walkability stays the ground letter "r" (unchanged).
+ */
+export function paintAsphaltTile(ctx, px, py, x, y, ground) {
   const n = hash(x, y);
   ink(ctx, px, py, TILE, TILE, "#7d858e");
   ink(ctx, px + (n % 22), py + ((n >>> 4) % 20), 3, 2, "#9aa3ac");
   ink(ctx, px + ((n >>> 8) % 24), py + ((n >>> 11) % 18), 4, 1, "#5c646c");
   const at = (dx, dy) => ground[y + dy]?.[x + dx];
-  const up = isRoad(at(0, -1));
-  const down = isRoad(at(0, 1));
-  const left = isRoad(at(-1, 0));
-  const right = isRoad(at(1, 0));
-  // A curb on every edge that leaves the asphalt, so the road reads as a
-  // slab sitting on the grass instead of a gray square.
-  if (!up) {
+  // Curbs only where the slab meets grass / trees / water — not where a
+  // sidewalk or dirt path continues the walk. That is what used to draw
+  // a hard seam when a sidewalk stub cut a vertical road in half.
+  const curbUp = !isPavement(at(0, -1));
+  const curbDown = !isPavement(at(0, 1));
+  const curbLeft = !isPavement(at(-1, 0));
+  const curbRight = !isPavement(at(1, 0));
+  if (curbUp) {
     ink(ctx, px, py, TILE, 3, "#4a515a");
     ink(ctx, px, py, TILE, 1, "#c5ccd4");
   }
-  if (!down) {
+  if (curbDown) {
     ink(ctx, px, py + TILE - 3, TILE, 3, "#4a515a");
     ink(ctx, px, py + TILE - 1, TILE, 1, "#9aa3ab");
   }
-  if (!left) {
+  if (curbLeft) {
     ink(ctx, px, py, 3, TILE, "#4a515a");
     ink(ctx, px, py, 1, TILE, "#c5ccd4");
   }
-  if (!right) {
+  if (curbRight) {
     ink(ctx, px + TILE - 3, py, 3, TILE, "#4a515a");
     ink(ctx, px + TILE - 1, py, 1, TILE, "#9aa3ab");
   }
-  // A straight road is two tiles wide, so each lane has three road
-  // neighbors. The crossing is the only place with four. Stripes go
-  // there. Dashes stay on the straight sections, on one lane only, so
-  // the center line is a single row of marks instead of two stacked.
-  if (up && down && left && right) {
-    for (let i = 2; i < TILE; i += 8) ink(ctx, px + 2, py + i, TILE - 4, 3, "#f7f4ea");
-  } else if (left && right && down && !up && x % 2 === 0) {
-    ink(ctx, px + 8, py + TILE - 5, 16, 3, "#f4f1e4");
-  } else if (up && down && right && !left && y % 2 === 0) {
-    ink(ctx, px + TILE - 5, py + 8, 3, 16, "#f4f1e4");
-  }
+  // Intentionally no crosswalk / zebra / lane-dash paint. Unique town
+  // layouts put sidewalks next to roads often; the old neighbor check
+  // then striped whole intersections and long street runs white.
+}
+
+function drawRoad(ctx, px, py, x, y, ground) {
+  paintAsphaltTile(ctx, px, py, x, y, ground);
 }
 
 function drawPebble(ctx, px, py, x, y) {
+  const theme = activeTheme;
   const n = hash(x, y);
-  ink(ctx, px, py, TILE, TILE, "#c4a36a");
-  ink(ctx, px, py + TILE - 3, TILE, 3, "#a8844e");
+  ink(ctx, px, py, TILE, TILE, theme.pebbleBase);
+  ink(ctx, px, py + TILE - 3, TILE, 3, theme.pebbleEdge);
   const stones = [[4, 6], [14, 8], [22, 18], [8, 20], [18, 24]];
   stones.forEach(([sx, sy], index) => {
     const tone = (n + index) % 3;
-    const color = tone === 0 ? "#e6d0a4" : tone === 1 ? "#8d6b3e" : "#f2e2c0";
+    const color = theme.pebbleStones[tone] || theme.pebbleStones[0];
     ink(ctx, px + sx, py + sy, 5, 4, OUTLINE);
     ink(ctx, px + sx + 1, py + sy + 1, 3, 2, color);
   });
   if ((n + x) % 4 === 0) {
-    ink(ctx, px + 2, py + 2, 1, 2, "#3b8a2e");
-    ink(ctx, px + TILE - 4, py + TILE - 6, 1, 2, "#3b8a2e");
+    ink(ctx, px + 2, py + 2, 1, 2, theme.pebbleMoss);
+    ink(ctx, px + TILE - 4, py + TILE - 6, 1, 2, theme.pebbleMoss);
   }
 }
 
@@ -902,13 +962,15 @@ function drawCobble(ctx, px, py, x, y) {
   }
 }
 
-function drawSidewalk(ctx, px, py, x, y) {
+function drawSidewalk(ctx, px, py, x, y, ground) {
   // Pale slabs, lighter than the asphalt and the cobble plaza, so the
-  // walk reads as a path from the curb to the door.
+  // walk reads as a path from the curb to the door. Edges that meet a
+  // road stay open (no dark lip) so the seam reads as a join, not a cut.
   const n = hash(x, y);
   ink(ctx, px, py, TILE, TILE, "#d7d0c3");
-  ink(ctx, px, py, TILE, 1, "#f6f1e6");
-  ink(ctx, px, py + TILE - 2, TILE, 2, "#a9a193");
+  const at = (dx, dy) => ground?.[y + dy]?.[x + dx];
+  if (!isPavement(at(0, -1))) ink(ctx, px, py, TILE, 1, "#f6f1e6");
+  if (!isPavement(at(0, 1))) ink(ctx, px, py + TILE - 2, TILE, 2, "#a9a193");
   ink(ctx, px + 15, py + 2, 2, TILE - 4, "#b7b0a2");
   ink(ctx, px + 2, py + 15, TILE - 4, 2, "#b7b0a2");
   ink(ctx, px + 3 + (n % 8), py + 5, 4, 1, "#eee8dc");
@@ -943,6 +1005,11 @@ function drawDirt(ctx, px, py, x, y) {
 
 function drawTree(ctx, px, py, x, y) {
   drawGrass(ctx, px, py, x, y);
+  const theme = activeTheme;
+  if (theme.treeShape === "conifer") {
+    drawConifer(ctx, px, py, x, y);
+    return;
+  }
   const cx = px + 16;
   const top = py + 3;
   const bands = [8, 12, 16, 20, 22, 24, 24, 22, 18, 14];
@@ -950,13 +1017,37 @@ function drawTree(ctx, px, py, x, y) {
     ink(ctx, cx - (w + 2) / 2, top + i * 2, w + 2, 2, OUTLINE);
   });
   bands.forEach((w, i) => {
-    const color = i > 7 ? "#1e5a28" : i < 3 ? "#4ea84a" : "#2f7a32";
+    const color = i > 7 ? theme.treeBands[2] : i < 3 ? theme.treeBands[0] : theme.treeBands[1];
     ink(ctx, cx - w / 2, top + i * 2, w, 2, color);
   });
-  ink(ctx, cx - 5, top + 4, 6, 3, "#b6e88a");
+  ink(ctx, cx - 5, top + 4, 6, 3, theme.treeHighlight);
   ink(ctx, cx - 3, top + 18, 6, 10, OUTLINE);
-  ink(ctx, cx - 2, top + 19, 4, 8, "#6b4428");
-  ink(ctx, cx - 2, top + 19, 1, 8, "#a07848");
+  ink(ctx, cx - 2, top + 19, 4, 8, theme.treeTrunk);
+  ink(ctx, cx - 2, top + 19, 1, 8, theme.treeTrunkLit);
+}
+
+/** Tall spruce / pine. Denser and pointier than Brick City's round trees. */
+function drawConifer(ctx, px, py, x, y) {
+  const theme = activeTheme;
+  const cx = px + 16;
+  const top = py + 1;
+  // Three stacked triangles, dark teal-green with near-black shadow.
+  const tiers = [
+    { y: 0, w: 10 },
+    { y: 6, w: 16 },
+    { y: 14, w: 22 },
+    { y: 22, w: 26 },
+  ];
+  for (const tier of tiers) {
+    const mid = top + tier.y;
+    ink(ctx, cx - tier.w / 2 - 1, mid, tier.w + 2, 8, OUTLINE);
+    ink(ctx, cx - tier.w / 2, mid + 1, tier.w, 6, theme.treeBands[1]);
+    ink(ctx, cx - tier.w / 2 + 2, mid + 1, Math.max(2, tier.w / 2 - 2), 3, theme.treeBands[0]);
+    ink(ctx, cx + 1, mid + 3, Math.max(2, tier.w / 2 - 2), 3, theme.treeBands[2]);
+  }
+  ink(ctx, cx - 2, top + 2, 3, 2, theme.treeHighlight);
+  ink(ctx, cx - 2, top + 28, 4, 4, OUTLINE);
+  ink(ctx, cx - 1, top + 28, 2, 3, theme.treeTrunk);
 }
 
 function drawWater(ctx, px, py, x, y, frame, ground) {
@@ -1003,25 +1094,27 @@ function drawTrack(ctx, px, py, x, y, ground) {
 }
 
 function drawInfield(ctx, px, py, x, y) {
-  ink(ctx, px, py, TILE, TILE, "#3f8f45");
-  ink(ctx, px + 6, py + 10, 3, 2, "#67b84c");
-  ink(ctx, px + 18, py + 20, 4, 2, "#2f7a32");
+  const theme = activeTheme;
+  ink(ctx, px, py, TILE, TILE, theme.infield);
+  ink(ctx, px + 6, py + 10, 3, 2, theme.infieldLit);
+  ink(ctx, px + 18, py + 20, 4, 2, theme.infieldShade);
   if (hash(x, y) % 5 === 0) drawFlower(ctx, px + 14, py + 14, x + y);
 }
 
 function drawRock(ctx, px, py, x, y, ground) {
+  const theme = activeTheme;
   const rock = (dx, dy) => ground[y + dy]?.[x + dx] === "o";
   const buried = rock(0, -1) && rock(0, 1) && rock(-1, 0) && rock(1, 0);
-  if (buried) ink(ctx, px, py, TILE, TILE, "#6a737c");
+  if (buried) ink(ctx, px, py, TILE, TILE, theme.rockFill[2] || "#6a737c");
   else drawGrass(ctx, px, py, x, y);
   const shift = (x + y) % 3;
   const tone = (x * 2 + y) % 3;
-  const fill = tone === 0 ? "#aeb6be" : tone === 1 ? "#8d959e" : "#7a848e";
+  const fill = theme.rockFill[tone] || theme.rockFill[0];
   ink(ctx, px + 2 + shift, py + 5, 26, 22, OUTLINE);
   ink(ctx, px + 3 + shift, py + 6, 24, 20, fill);
-  ink(ctx, px + 5 + shift, py + 7, 10, 4, "#e4ebf0");
-  ink(ctx, px + 8 + shift, py + 16, 12, 3, "#4e565e");
-  ink(ctx, px + 6 + shift, py + 20, 16, 4, "#5c656e");
+  ink(ctx, px + 5 + shift, py + 7, 10, 4, theme.rockLit);
+  ink(ctx, px + 8 + shift, py + 16, 12, 3, theme.rockShade);
+  ink(ctx, px + 6 + shift, py + 20, 16, 4, theme.rockShade);
 }
 
 function drawTile(ctx, code, x, y, ground, waterFrame) {
@@ -1029,17 +1122,30 @@ function drawTile(ctx, code, x, y, ground, waterFrame) {
   const py = y * TILE;
   switch (code) {
     case "r":
-    case "x":
       drawRoad(ctx, px, py, x, y, ground);
       break;
+    case "x":
+      // Shared stamp uses "x" for park / trail pads. On Ridgeview those
+      // read as dusty tan pebble paths, not leftover asphalt.
+      if (activeTheme.id === "ridgeview") drawPebble(ctx, px, py, x, y);
+      else drawRoad(ctx, px, py, x, y, ground);
+      break;
     case "d":
-      drawDirt(ctx, px, py, x, y);
+      // dirtStyle's cobble / pebble boxes are Brick City tile coordinates.
+      // Ridgeview's plaza (x 22–35, y 18–24) crosses the cobble corner, so
+      // two columns beside the church painted as a stray gray cobble patch
+      // while the rest of the plaza mixed pebble and pale steps. This
+      // town's only "d" is that plaza. Paint it as the same dusty pebble
+      // as the trails. Flatland still uses dirtStyle — its dirt rect sits
+      // inside the cobble box and was left as-is.
+      if (activeTheme.id === "ridgeview") drawPebble(ctx, px, py, x, y);
+      else drawDirt(ctx, px, py, x, y);
       break;
     case "h":
       drawDeepGrass(ctx, px, py, x, y);
       break;
     case "s":
-      drawSidewalk(ctx, px, py, x, y);
+      drawSidewalk(ctx, px, py, x, y, ground);
       break;
     case "t":
       drawTree(ctx, px, py, x, y);
@@ -1085,6 +1191,9 @@ function shingles(ctx, x, y, w, h, base, dark, light) {
     const offset = Math.floor(row / 5) % 2 === 0 ? 3 : 7;
     for (let col = offset; col < w - 2; col += 8) ink(ctx, x + col, y + row, 1, 4, dark);
   }
+  // Roof drip edge: a dark lip plus a light ridge so the eave reads.
+  ink(ctx, x + 1, y + h - 3, w - 2, 2, dark);
+  ink(ctx, x + 2, y + 2, w - 4, 1, light);
 }
 
 function brickCourses(ctx, x, y, w, h) {
@@ -1104,6 +1213,11 @@ function woodSiding(ctx, x, y, w, h) {
 }
 
 function windowPane(ctx, x, y, w, h) {
+  // Wood frame around the glass so panes read as windows, not blue boxes.
+  // lighting.js uses the same (x, y, w, h) for the night glow, so the
+  // frame sits outside that rectangle and the glow stays on the glass.
+  ink(ctx, x - 2, y - 2, w + 4, h + 4, "#3e2614");
+  ink(ctx, x - 1, y - 1, w + 2, h + 2, "#c4956a");
   box(ctx, x, y, w, h, "#1c3c55", "#9fd8ea", "#163044");
   ink(ctx, x + 2, y + 2, w - 4, Math.floor(h * 0.45), "#d8f4ff");
   ink(ctx, x + 2, y + 2 + Math.floor(h * 0.45), w - 4, h - 4 - Math.floor(h * 0.45), "#6eb4d4");
@@ -1119,6 +1233,47 @@ function doorPanel(ctx, x, y, w, h, color) {
   ink(ctx, x + 3, y + 4, w - 6, 1, tone.dark);
   ink(ctx, x + 3, y + Math.floor(h * 0.55), w - 6, 1, tone.dark);
   ink(ctx, x + w - 7, y + Math.floor(h * 0.48), 3, 3, "#f2c14e");
+}
+
+/** Two shallow steps under a door. Drawn inside the building footprint. */
+function doorSteps(ctx, x, y, w) {
+  ink(ctx, x - 4, y, w + 8, 6, "#cfc6b8");
+  ink(ctx, x - 4, y, w + 8, 1, "#f6f1e6");
+  ink(ctx, x - 6, y + 6, w + 12, 5, "#b8b0a2");
+  ink(ctx, x - 6, y + 10, w + 12, 1, "#8d877c");
+}
+
+function planterBox(ctx, x, y, salt = 0) {
+  box(ctx, x, y, 18, 10, "#6b4428", "#c4956a", "#3e2614");
+  ink(ctx, x + 2, y + 2, 14, 4, "#3d6b3a");
+  drawFlower(ctx, x + 5, y + 1, salt);
+  drawFlower(ctx, x + 11, y, salt + 2);
+}
+
+function mailbox(ctx, x, y) {
+  // Small roadside box. Original pixels, no postal logo.
+  box(ctx, x + 4, y + 10, 4, 12, "#6b4428", "#c4956a", "#3e2614");
+  box(ctx, x, y, 16, 12, "#214e8f", "#4a7ec4", "#163044");
+  ink(ctx, x + 2, y + 3, 8, 2, "#9fd8ea");
+  ink(ctx, x + 12, y + 4, 3, 4, "#f2c14e");
+}
+
+function bench(ctx, x, y) {
+  ink(ctx, x + 2, y + 10, 4, 8, "#6b4428");
+  ink(ctx, x + 26, y + 10, 4, 8, "#6b4428");
+  box(ctx, x, y + 4, 32, 8, "#c4956a", "#e8d0a4", "#6b4428");
+  ink(ctx, x + 2, y + 2, 28, 3, "#a07848");
+}
+
+function bikeRack(ctx, x, y) {
+  // Three steel loops. Not a brand mark.
+  ink(ctx, x, y + 14, 36, 2, "#5c656e");
+  for (let i = 0; i < 3; i += 1) {
+    const bx = x + 2 + i * 12;
+    ink(ctx, bx, y + 2, 2, 14, "#8a9098");
+    ink(ctx, bx + 8, y + 2, 2, 14, "#8a9098");
+    ink(ctx, bx, y, 10, 2, "#c5ccd2");
+  }
 }
 
 function stripedAwning(ctx, x, y, w, h, a, b) {
@@ -1250,6 +1405,13 @@ export function sceneryLayout() {
     // East-west road, one tile above the track's north rail.
     boardRect("track", "TRACK", 27 * TILE + 6, 9 * TILE + 6),
     boardRect("5k", "5K", 26 * TILE + 2, 11 * TILE + 6),
+    // East expansion landmarks. Original boards, brand colors only.
+    // Garden board on grass west of the beds (tiles 48–49, y=9). Keeps
+    // clear of the north rail and the gate path at x=52.
+    boardRect("garden", "GARDEN", 48 * TILE + 4, 9 * TILE + 4),
+    boardRect("library", "NOOK", 54 * TILE + 8, 5 * TILE + 4),
+    boardRect("kiln", "KILN", 57 * TILE + 8, 20 * TILE + 4),
+    boardRect("club", "CLUB", 49 * TILE + 10, 25 * TILE + 4),
     {
       id: "depot",
       kind: "label",
@@ -1277,6 +1439,15 @@ export function sceneryLayout() {
       w: TILE,
       h: TILE,
     })),
+    {
+      id: "activity",
+      kind: "kiosk",
+      text: "RUN",
+      x: ACTIVITY_BOARD.kiosk.tx * TILE,
+      y: ACTIVITY_BOARD.kiosk.ty * TILE,
+      w: TILE,
+      h: TILE,
+    },
   ];
   const parkX0 = 15 * TILE + 8;
   const parkX1 = 31 * TILE - 8;
@@ -1298,6 +1469,13 @@ export function sceneryLayout() {
     vFence("track-east", 34 * TILE + 8, 11 * TILE + 2, 8 * TILE - 4),
     vFence("track-west-north", 27 * TILE + 8, 11 * TILE + 2, TILE - 4),
     vFence("track-west-south", 27 * TILE + 8, 18 * TILE + 2, TILE - 4),
+    // Community garden rail. Gap at tile x=52 is the gate onto the path.
+    // Collision comes from LANDMARKS beds, not from these painted rails.
+    hFence("garden-north", 50 * TILE, 9 * TILE + 22, 5 * TILE),
+    hFence("garden-south-west", 50 * TILE, 13 * TILE - 6, TILE + 8),
+    hFence("garden-south-east", 53 * TILE + 8, 13 * TILE - 6, 2 * TILE),
+    vFence("garden-west", 49 * TILE + 14, 10 * TILE, 3 * TILE - 4),
+    vFence("garden-east", 57 * TILE - 6, 10 * TILE, 3 * TILE - 4),
   ];
   return { signs, fences };
 }
@@ -1330,8 +1508,17 @@ function chimney(ctx, x, y) {
   ink(ctx, x + 4, y + 8, 4, 2, "#2a241c");
 }
 
-function panes(id) {
-  return townLights().windows.filter((pane) => pane.id === id);
+/** Paint every window from a composition, always relative to the building origin. */
+function paintCompWindows(ctx, ox, oy, windows) {
+  for (const pane of windows || []) {
+    windowPane(ctx, ox + pane.x, oy + pane.y, pane.w, pane.h);
+  }
+}
+
+function paintCompDoor(ctx, ox, oy, door, color, withSteps = false) {
+  if (!door) return;
+  doorPanel(ctx, ox + door.x, oy + door.y, door.w, door.h, color);
+  if (withSteps) doorSteps(ctx, ox + door.x, oy + door.y + door.h, door.w);
 }
 
 function drawStretchFigure(ctx, x, y) {
@@ -1364,77 +1551,192 @@ function drawRoaster(ctx, x, y) {
   ink(ctx, x + 18, y + 30, 6, 6, "#8a9098");
 }
 
+/**
+ * Building drawers — every type reads compositionFor(id) from buildingKit.js.
+ * Roof, wall, door, and windows share one relative composition so a theme
+ * restyle cannot stack a second pane or misplace a door.
+ */
+
+/** Chalet shell from a composition (no extra center window). */
+function drawChaletFromComp(ctx, ox, oy, comp) {
+  const theme = activeTheme;
+  const roof = comp.roof;
+  const wall = comp.wall;
+  ink(ctx, ox + wall.x - 4, oy + roof.y, wall.w + 8, comp.tilesH * TILE - roof.y, theme.chaletWallShade);
+  shingles(ctx, ox + roof.x, oy + roof.y, roof.w, roof.h, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+  ink(ctx, ox + roof.x + roof.w / 2 - 8, oy + roof.y - 12, 16, 14, theme.slateRoofDark);
+  ink(ctx, ox + roof.x + roof.w / 2 - 6, oy + roof.y - 10, 12, 10, theme.slateRoof);
+  box(ctx, ox + wall.x, oy + wall.y, wall.w, wall.h, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  ink(ctx, ox + wall.x + 8, oy + wall.y + 16, wall.w - 16, 4, theme.chaletWood);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  if (comp.windows?.[0]) {
+    const pane = comp.windows[0];
+    ink(ctx, ox + pane.x - 10, oy + pane.y, 8, pane.h, theme.chaletWood);
+    ink(ctx, ox + pane.x + pane.w + 2, oy + pane.y, 8, pane.h, theme.chaletWood);
+  }
+  paintCompDoor(ctx, ox, oy, comp.door, theme.chaletWood, false);
+}
+
+/** South-facing Auburn grocery from the kit. */
+function drawAuburnFromComp(ctx, ox, oy, comp) {
+  const theme = activeTheme;
+  const wall = comp.wall;
+  ink(ctx, ox + 16, oy + 8, comp.tilesW * TILE - 32, comp.tilesH * TILE - 8, theme.auburnBrickShade);
+  box(ctx, ox + 16, oy + 8, comp.tilesW * TILE - 32, 28, theme.auburnFalse, "#fff8ea", "#8a6840");
+  ink(ctx, ox + 20, oy + 12, comp.tilesW * TILE - 40, 4, theme.accentTeal);
+  box(ctx, ox + wall.x, oy + wall.y, wall.w, wall.h, theme.auburnBrick, theme.auburnBrickLit, theme.auburnBrickShade);
+  for (let row = wall.y + 4; row < wall.y + wall.h - 4; row += 6) {
+    ink(ctx, ox + wall.x + 2, oy + row, wall.w - 4, 1, "#f0d2b4");
+  }
+  if (comp.awning) {
+    stripedAwning(ctx, ox + comp.awning.x, oy + comp.awning.y, comp.awning.w, comp.awning.h, theme.accentTeal, theme.accentWhite);
+  }
+  ink(ctx, ox + wall.x - 4, oy + wall.y + wall.h - 10, wall.w + 8, 10, theme.auburnBoardwalk);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintCompDoor(ctx, ox, oy, comp.door, theme.chaletWood, true);
+}
+
+function drawRidgeHome(ctx, ox, oy, scene) {
+  const comp = compositionFor("home");
+  const foot = comp.tilesH * TILE;
+  paintFence(ctx, scenePart(scene, "home-west"));
+  paintFence(ctx, scenePart(scene, "home-east"));
+  drawChaletFromComp(ctx, ox, oy, comp);
+  ink(ctx, ox + 88, oy + 144, 50, 16, "#d7d0c3");
+  ink(ctx, ox + 84, oy + foot - 8, 58, 8, "#cfc6b8");
+  drawLantern(ctx, ox + 112, oy + 108);
+  mailbox(ctx, ox + 70, oy + 120);
+  paintBoard(ctx, scenePart(scene, "home"));
+}
+
+function drawRidgeGrocery(ctx, ox, oy, scene) {
+  drawAuburnFromComp(ctx, ox, oy, compositionFor("grocery"));
+  crate(ctx, ox + 32, oy + 5 * TILE - 28, ["#e23d3d", "#f2c14e", "#3d9a4a"]);
+  paintBoard(ctx, scenePart(scene, "grocery"));
+}
+
+function drawRidgeGym(ctx, ox, oy, scene) {
+  const theme = activeTheme;
+  const comp = compositionFor("gym");
+  ink(ctx, ox + comp.wall.x - 4, oy + comp.roof.y, comp.wall.w + 8, comp.tilesH * TILE - comp.roof.y, theme.chaletWallShade);
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+  box(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  ink(ctx, ox + comp.wall.x + 8, oy + comp.wall.y + 18, comp.wall.w - 16, 4, theme.chaletWood);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintCompDoor(ctx, ox, oy, comp.door, theme.chaletWood, false);
+  ink(ctx, ox + comp.tilesW * TILE - 10, oy + comp.door.y + 22, 8, 32, "#cfc6b8");
+  bikeRack(ctx, ox + 48, oy + comp.tilesH * TILE - 28);
+  paintFence(ctx, scenePart(scene, "gym-fence"));
+  paintBoard(ctx, scenePart(scene, "gym"));
+}
+
+function drawRidgeStore(ctx, ox, oy, scene) {
+  const theme = activeTheme;
+  const comp = compositionFor("store");
+  ink(ctx, ox + 16, oy, comp.tilesW * TILE - 32, comp.tilesH * TILE, theme.auburnBrickShade);
+  paintCompDoor(ctx, ox, oy, comp.door, theme.chaletWood, true);
+  stripedAwning(ctx, ox + comp.awning.x, oy + comp.awning.y, comp.awning.w, comp.awning.h, theme.accentTeal, theme.accentWhite);
+  box(ctx, ox + 16, oy + comp.awning.y + comp.awning.h, comp.tilesW * TILE - 32, 22, theme.auburnFalse, "#fff8ea", "#8a6840");
+  ink(ctx, ox + 20, oy + comp.awning.y + comp.awning.h + 4, comp.tilesW * TILE - 40, 4, theme.accentTeal);
+  box(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h, theme.auburnBrick, theme.auburnBrickLit, theme.auburnBrickShade);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  ink(ctx, ox + 20, oy + comp.tilesH * TILE - 12, comp.tilesW * TILE - 40, 10, theme.auburnBoardwalk);
+  drawSneaker(ctx, ox + 70, oy + 100);
+  paintFence(ctx, scenePart(scene, "store-fence"));
+  paintBoard(ctx, scenePart(scene, "store"));
+}
+
+function drawRidgeClinic(ctx, ox, oy, scene) {
+  const theme = activeTheme;
+  const comp = compositionFor("clinic");
+  ink(ctx, ox + 16, oy, comp.tilesW * TILE - 24, comp.tilesH * TILE, theme.chaletWallShade);
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+  box(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  paintCompDoor(ctx, ox, oy, comp.door, theme.accentTeal, true);
+  drawStretchFigure(ctx, ox + 36, oy + 78);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintBoard(ctx, scenePart(scene, "clinic"));
+}
+
+function drawRidgeCafe(ctx, ox, oy, scene) {
+  const theme = activeTheme;
+  const comp = compositionFor("cafe");
+  ink(ctx, ox + 12, oy, comp.tilesW * TILE - 20, comp.tilesH * TILE, theme.chaletWallShade);
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+  box(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  ink(ctx, ox + comp.wall.x + 8, oy + comp.wall.y + 18, comp.wall.w - 16, 4, theme.chaletWood);
+  paintCompDoor(ctx, ox, oy, comp.door, theme.accentWhite, true);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  drawRoaster(ctx, ox + 42, oy + 52);
+  bench(ctx, ox + 130, oy + 100);
+  planterBox(ctx, ox + 48, oy + 102, 3);
+  paintBoard(ctx, scenePart(scene, "cafe"));
+}
+
 function drawCafe(ctx, ox, oy, scene) {
-  // Matte black, white trim, a concrete base, steel posts. The door sits
-  // on the north edge so it meets the sidewalk. The roaster is in the
-  // south window, which is the face the town sees. No logo.
-  ink(ctx, ox + 16, oy + 20, 224, 14, "#2a2e33");
-  ink(ctx, ox + 16, oy + 20, 224, 3, "#b7bcc2");
-  ink(ctx, ox + 20, oy + 32, 216, 90, "#f7f7f7");
-  ink(ctx, ox + 26, oy + 38, 204, 70, "#141414");
-  ink(ctx, ox + 26, oy + 96, 204, 20, "#8d8680");
-  ink(ctx, ox + 26, oy + 96, 204, 3, "#d4cdc4");
-  ink(ctx, ox + 40, oy + 42, 6, 62, "#8a9098");
-  ink(ctx, ox + 210, oy + 42, 6, 62, "#8a9098");
-  ink(ctx, ox + 40, oy + 42, 176, 4, "#c5ccd2");
-  doorPanel(ctx, ox + 100, oy + 2, 26, 30, "#f4f4f4");
-  ink(ctx, ox + 106, oy + 6, 14, 10, "#9fd8ea");
-  windowPane(ctx, ox + 30, oy + 50, 88, 44);
+  const comp = compositionFor("cafe");
+  ink(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, 14, "#2a2e33");
+  ink(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, 3, "#b7bcc2");
+  ink(ctx, ox + comp.wall.x, oy + comp.wall.y - 10, comp.wall.w, 90, "#f7f7f7");
+  ink(ctx, ox + comp.wall.x + 6, oy + comp.wall.y - 4, comp.wall.w - 12, 70, "#141414");
+  ink(ctx, ox + comp.wall.x + 6, oy + 96, comp.wall.w - 12, 20, "#8d8680");
+  paintCompDoor(ctx, ox, oy, comp.door, "#f4f4f4", true);
+  ink(ctx, ox + comp.door.x + 6, oy + comp.door.y + 4, 14, 10, "#9fd8ea");
+  paintCompWindows(ctx, ox, oy, comp.windows);
   drawRoaster(ctx, ox + 42, oy + 52);
   ink(ctx, ox + 34, oy + 52, 80, 2, "#d8f4ff");
-  ink(ctx, ox + 150, oy + 80, 22, 16, "#6b4428");
-  ink(ctx, ox + 154, oy + 84, 14, 6, "#c4a574");
-  ink(ctx, ox + 176, oy + 82, 18, 16, "#5c4030");
-  ink(ctx, ox + 206, oy + 78, 8, 18, "#c5ccd2");
-  ink(ctx, ox + 202, oy + 74, 16, 6, "#8a9098");
-  ink(ctx, ox + 208, oy + 94, 4, 6, "#1a1c1f");
+  bench(ctx, ox + 130, oy + 100);
+  planterBox(ctx, ox + 48, oy + 102, 3);
   paintBoard(ctx, scenePart(scene, "cafe"));
 }
 
 function drawClinic(ctx, ox, oy, scene) {
-  // Pale walls, a teal roof, a PT board, and the stretch figure. The door
-  // sits on the north edge so it meets the sidewalk. No red cross.
-  shingles(ctx, ox + 20, oy + 36, 152, 40, "#2f6f78", "#1a454c", "#7eb8c4");
-  box(ctx, ox + 28, oy + 68, 136, 56, "#f4f1e8", "#fffaf2", "#8a8174");
-  doorPanel(ctx, ox + 72, oy + 2, 28, 32, "#1f6f78");
-  ink(ctx, ox + 76, oy + 8, 20, 16, "#d8f4ff");
-  ink(ctx, ox + 84, oy + 10, 4, 8, "#1f6f78");
+  const comp = compositionFor("clinic");
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, "#2f6f78", "#1a454c", "#7eb8c4");
+  box(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h, "#f4f1e8", "#fffaf2", "#8a8174");
+  paintCompDoor(ctx, ox, oy, comp.door, "#1f6f78", true);
+  ink(ctx, ox + comp.door.x + 4, oy + comp.door.y + 6, 20, 16, "#d8f4ff");
   drawStretchFigure(ctx, ox + 36, oy + 78);
-  windowPane(ctx, ox + 108, oy + 78, 28, 22);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  planterBox(ctx, ox + 40, oy + 108, 1);
+  planterBox(ctx, ox + 140, oy + 108, 4);
   paintBoard(ctx, scenePart(scene, "clinic"));
 }
 
 function drawHome(ctx, ox, oy, scene) {
-  const foot = 5 * TILE;
-  // Fences before the name board. sceneryLayout owns the rectangles so
-  // a later edit cannot put a rail on top of the letters.
+  const comp = compositionFor("home");
+  const foot = comp.tilesH * TILE;
   paintFence(ctx, scenePart(scene, "home-west"));
   paintFence(ctx, scenePart(scene, "home-east"));
-  shingles(ctx, ox + 36, oy + 26, 156, 46, "#b33a32", "#7a241c", "#d45a48");
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, "#b33a32", "#7a241c", "#d45a48");
   chimney(ctx, ox + 156, oy + 8);
-  woodSiding(ctx, ox + 48, oy + 64, 132, 56);
-  for (const pane of panes("home")) windowPane(ctx, pane.x, pane.y, pane.w, pane.h);
-  // The door and its last step end on the south edge of the building,
-  // which is the north edge of the sidewalk tile. No grass strip between.
-  doorPanel(ctx, ox + 100, oy + 112, 26, 32, "#2f6b3a");
+  woodSiding(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintCompDoor(ctx, ox, oy, comp.door, "#2f6b3a", false);
   ink(ctx, ox + 88, oy + 144, 50, 16, "#d7d0c3");
   ink(ctx, ox + 88, oy + 144, 50, 1, "#f6f1e6");
   ink(ctx, ox + 84, oy + foot - 8, 58, 8, "#cfc6b8");
   ink(ctx, ox + 84, oy + foot - 2, 58, 2, "#8d877c");
   drawLantern(ctx, ox + 112, oy + 108);
+  mailbox(ctx, ox + 70, oy + 120);
+  planterBox(ctx, ox + 36, oy + 118, 1);
+  planterBox(ctx, ox + 170, oy + 118, 4);
   paintBoard(ctx, scenePart(scene, "home"));
   drawFlower(ctx, ox + 40, oy + 108, 1);
   drawFlower(ctx, ox + 176, oy + 108, 4);
 }
 
 function drawGrocery(ctx, ox, oy, scene) {
-  shingles(ctx, ox + 28, oy + 16, 200, 40, "#8d3a32", "#5e221c", "#c45a48");
-  brickCourses(ctx, ox + 36, oy + 48, 184, 78);
-  stripedAwning(ctx, ox + 24, oy + 86, 208, 18, "#2f7a45", "#f4f7f2");
-  for (const pane of panes("grocery")) windowPane(ctx, pane.x, pane.y, pane.w, pane.h);
-  doorPanel(ctx, ox + 100, oy + 5 * TILE - 36, 24, 36, "#214e8f");
+  const comp = compositionFor("grocery");
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, "#8d3a32", "#5e221c", "#c45a48");
+  brickCourses(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h);
+  stripedAwning(ctx, ox + comp.awning.x, oy + comp.awning.y, comp.awning.w, comp.awning.h, "#2f7a45", "#f4f7f2");
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintCompDoor(ctx, ox, oy, comp.door, "#214e8f", true);
   crate(ctx, ox + 32, oy + 5 * TILE - 28, ["#e23d3d", "#f2c14e", "#3d9a4a", "#e23d3d", "#f2c14e", "#7ec85a"]);
   crate(ctx, ox + 196, oy + 5 * TILE - 28, ["#3d9a4a", "#e23d3d", "#f2c14e", "#7ec85a", "#e23d3d", "#f2c14e"]);
+  planterBox(ctx, ox + 48, oy + 72, 2);
+  planterBox(ctx, ox + 178, oy + 72, 5);
   drawLantern(ctx, ox + 128, oy + 96);
   paintBoard(ctx, scenePart(scene, "grocery"));
 }
@@ -1448,18 +1750,20 @@ function drawDumbbell(ctx, x, y) {
 }
 
 function drawGym(ctx, ox, oy, scene) {
-  shingles(ctx, ox + 28, oy + 28, 168, 52, "#3c4654", "#232a33", "#6a7380");
-  brickCourses(ctx, ox + 36, oy + 72, 188, 96);
-  for (const pane of panes("gym")) windowPane(ctx, pane.x, pane.y, pane.w, pane.h);
-  // Double doors end on the east edge of the gym (local x = 7 tiles),
-  // flush with the sidewalk on tile x = 9.
-  doorPanel(ctx, ox + 188, oy + 96, 18, 32, "#214e8f");
-  doorPanel(ctx, ox + 206, oy + 96, 18, 32, "#1a3f78");
-  ink(ctx, ox + 192, oy + 102, 10, 14, "#9fd8ea");
-  ink(ctx, ox + 210, oy + 102, 10, 14, "#9fd8ea");
+  const comp = compositionFor("gym");
+  ink(ctx, ox + comp.wall.x - 4, oy + comp.roof.y, comp.wall.w + 8, comp.tilesH * TILE - comp.roof.y, "#8d3a28");
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, "#3c4654", "#232a33", "#6a7380");
+  brickCourses(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  paintCompDoor(ctx, ox, oy, comp.door, "#214e8f", false);
+  ink(ctx, ox + comp.tilesW * TILE - 10, oy + comp.door.y + 22, 8, 32, "#cfc6b8");
+  ink(ctx, ox + comp.tilesW * TILE - 10, oy + comp.door.y + 22, 8, 1, "#f6f1e6");
+  ink(ctx, ox + comp.door.x + 4, oy + comp.door.y + 8, 12, 14, "#9fd8ea");
   box(ctx, ox + 70, oy + 18, 28, 18, "#f3e2c0", "#fff8ea", "#6b4428");
   drawDumbbell(ctx, ox + 73, oy + 21);
-  drawLantern(ctx, ox + 214, oy + 88);
+  drawLantern(ctx, ox + comp.tilesW * TILE - 36, oy + 88);
+  bikeRack(ctx, ox + 48, oy + comp.tilesH * TILE - 28);
+  planterBox(ctx, ox + 140, oy + comp.tilesH * TILE - 24, 2);
   paintFence(ctx, scenePart(scene, "gym-fence"));
   paintBoard(ctx, scenePart(scene, "gym"));
   drawFlower(ctx, ox + 24, oy + 180, 2);
@@ -1474,17 +1778,19 @@ function drawSneaker(ctx, x, y) {
 }
 
 function drawStore(ctx, ox, oy, scene) {
-  // Awning hangs a few pixels onto the sidewalk. The door itself starts
-  // on the north edge of the building, flush with tile y = 22.
-  stripedAwning(ctx, ox + 20, oy - 12, 184, 16, "#2a4f8f", "#f7f7f7");
-  shingles(ctx, ox + 28, oy + 36, 168, 40, "#b33a32", "#7a241c", "#d45a48");
-  brickCourses(ctx, ox + 36, oy + 70, 152, 70);
-  for (const pane of panes("store")) windowPane(ctx, pane.x, pane.y, pane.w, pane.h);
-  doorPanel(ctx, ox + 100, oy, 24, 32, "#214e8f");
-  drawSneaker(ctx, ox + 70, oy + 46);
-  crate(ctx, ox + 28, oy + 4, ["#f7f7f7", "#2aa6a0", "#e23b3b"]);
-  crate(ctx, ox + 164, oy + 4, ["#24366b", "#f7f7f7", "#2aa6a0"]);
-  drawLantern(ctx, ox + 112, oy - 4);
+  const comp = compositionFor("store");
+  ink(ctx, ox + 20, oy, comp.tilesW * TILE - 40, comp.tilesH * TILE, "#8d3a28");
+  paintCompDoor(ctx, ox, oy, comp.door, "#214e8f", true);
+  stripedAwning(ctx, ox + comp.awning.x, oy + comp.awning.y, comp.awning.w, comp.awning.h, "#2a4f8f", "#f7f7f7");
+  shingles(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, "#b33a32", "#7a241c", "#d45a48");
+  brickCourses(ctx, ox + comp.wall.x, oy + comp.wall.y, comp.wall.w, comp.wall.h);
+  paintCompWindows(ctx, ox, oy, comp.windows);
+  drawSneaker(ctx, ox + 70, oy + 110);
+  crate(ctx, ox + 28, oy + 52, ["#f7f7f7", "#2aa6a0", "#e23b3b"]);
+  crate(ctx, ox + 164, oy + 52, ["#24366b", "#f7f7f7", "#2aa6a0"]);
+  mailbox(ctx, ox + 48, oy + 56);
+  planterBox(ctx, ox + 150, oy + 118, 3);
+  drawLantern(ctx, ox + 112, oy + 48);
   paintFence(ctx, scenePart(scene, "store-fence"));
   paintBoard(ctx, scenePart(scene, "store"));
 }
@@ -1506,19 +1812,27 @@ function drawFountain(ctx, frame) {
   ink(ctx, x + 30, y + 8 + spark, 2, 2, "#fff6d0");
 }
 
-function drawGate(ctx, open, scene) {
-  const x = 30 * TILE;
-  const y = 6 * TILE;
-  box(ctx, x - 8, y, 12, TILE, "#9aa3ab", "#d5dee6", "#5c656e");
-  box(ctx, x + 28, y, 12, TILE, "#9aa3ab", "#d5dee6", "#5c656e");
+/**
+ * Trail gatehouse. tx/ty is the mat tile (Brick City default 30,6).
+ * Opaque stone base first so grass never chops the posts into columns.
+ */
+function drawGate(ctx, open, scene, at = { tx: 30, ty: 6 }) {
+  const x = at.tx * TILE;
+  const y = (at.ty - 1) * TILE;
+  ink(ctx, x - 8, y, TILE + 16, TILE, "#7a848e");
+  box(ctx, x - 8, y, 14, TILE, "#9aa3ab", "#d5dee6", "#5c656e");
+  box(ctx, x + 26, y, 14, TILE, "#9aa3ab", "#d5dee6", "#5c656e");
+  box(ctx, x - 8, y, TILE + 16, 10, "#8a949e", "#d5dee6", "#5c656e");
+  windowPane(ctx, x - 4, y + 14, 8, 10);
+  windowPane(ctx, x + 30, y + 14, 8, 10);
   if (!open) {
-    box(ctx, x + 2, y + 6, 28, 6, "#c4956a", "#e8d0a4", "#6b4428");
-    box(ctx, x + 2, y + 18, 28, 6, "#c4956a", "#e8d0a4", "#6b4428");
-    ink(ctx, x + 14, y + 4, 4, 24, "#6b4428");
+    box(ctx, x + 4, y + 12, 24, 6, "#c4956a", "#e8d0a4", "#6b4428");
+    box(ctx, x + 4, y + 20, 24, 6, "#c4956a", "#e8d0a4", "#6b4428");
+    ink(ctx, x + 14, y + 10, 4, 20, "#6b4428");
   } else {
-    box(ctx, x - 6, y + 4, 8, 22, "#c4956a", "#e8d0a4", "#6b4428");
-    box(ctx, x + 30, y + 4, 8, 22, "#c4956a", "#e8d0a4", "#6b4428");
-    drawPebble(ctx, x, y, 30, 6);
+    box(ctx, x - 6, y + 12, 8, 18, "#c4956a", "#e8d0a4", "#6b4428");
+    box(ctx, x + 30, y + 12, 8, 18, "#c4956a", "#e8d0a4", "#6b4428");
+    drawPebble(ctx, x, y, at.tx, at.ty - 1);
   }
   paintBoard(ctx, scenePart(scene, "mountain"));
 }
@@ -1527,15 +1841,162 @@ function drawParkAndTrackSigns(ctx, scene) {
   // After the fences. These three used to be painted first, and the
   // west track rail then covered the 5K letters.
   for (const id of ["park", "track", "5k"]) paintBoard(ctx, scenePart(scene, id));
+  // East expansion name boards.
+  for (const id of ["garden", "library", "kiln", "club"]) {
+    const sign = scenePart(scene, id);
+    if (sign) paintBoard(ctx, sign);
+  }
+}
+
+/**
+ * Crop / flower salt for a garden bed id. Different beds get different
+ * plant colors so the rows read as mixed plantings, not one green slab.
+ */
+function gardenCropSalt(id) {
+  if (id.endsWith("-a")) return 0;
+  if (id.endsWith("-b")) return 2;
+  if (id.endsWith("-c")) return 1;
+  if (id.endsWith("-d")) return 3;
+  if (id.endsWith("-e")) return 4;
+  return 1;
+}
+
+function drawRaisedBed(ctx, x, y, w, h, salt) {
+  // Wood frame, dark soil, then a few crop / flower pixels.
+  box(ctx, x + 1, y + 2, w - 2, h - 4, "#6b4428", "#c4956a", "#3e2614");
+  ink(ctx, x + 3, y + 4, w - 6, h - 8, "#3a2818");
+  ink(ctx, x + 3, y + 4, w - 6, 2, "#5a4030");
+  const crops = ["#3d9a4a", "#e23b3b", "#f2c14e", "#e56aa0", "#7ec85a"];
+  const leaves = ["#245c22", "#3d6b3a", "#1b5c24"];
+  for (let row = 0; row < Math.max(1, Math.floor((h - 10) / 8)); row += 1) {
+    for (let col = 0; col < Math.max(1, Math.floor((w - 10) / 8)); col += 1) {
+      const cx = x + 5 + col * 8 + ((row + salt) % 2);
+      const cy = y + 6 + row * 8;
+      ink(ctx, cx, cy + 2, 1, 3, leaves[(salt + col) % leaves.length]);
+      ink(ctx, cx - 1, cy, 3, 2, crops[(salt + col + row) % crops.length]);
+      ink(ctx, cx, cy - 1, 1, 1, "#fff4c2");
+    }
+  }
+}
+
+function drawGardenShed(ctx, x, y, w, h) {
+  // Small tool shed: shingled roof, wood door, one tiny window.
+  shingles(ctx, x + 2, y, w - 4, 14, "#8d3a32", "#5e221c", "#c45a48");
+  box(ctx, x + 4, y + 12, w - 8, h - 14, "#c4956a", "#e8d0a4", "#6b4428");
+  doorPanel(ctx, x + Math.floor(w / 2) - 8, y + 18, 16, h - 24, "#6b4428");
+  windowPane(ctx, x + 8, y + 18, 10, 10);
+  ink(ctx, x + 6, y + h - 4, w - 12, 3, "#8d877c");
+}
+
+function drawScarecrow(ctx, x, y) {
+  // Stick figure with a straw hat. Original pixels, not a borrowed sprite.
+  ink(ctx, x + 14, y + 20, 4, 12, "#6b4428");
+  ink(ctx, x + 6, y + 22, 20, 3, "#c4956a");
+  box(ctx, x + 10, y + 10, 12, 12, "#e23b3b", "#f06a5a", "#8d221c");
+  ink(ctx, x + 12, y + 12, 3, 3, "#1c1c1c");
+  ink(ctx, x + 17, y + 12, 3, 3, "#1c1c1c");
+  box(ctx, x + 8, y + 4, 16, 8, "#f2c14e", "#fff1c2", "#8a5a20");
+  ink(ctx, x + 6, y + 10, 20, 2, "#c4956a");
+}
+
+function drawWateringCan(ctx, x, y) {
+  box(ctx, x + 6, y + 10, 16, 12, "#5c656e", "#a0a8b0", "#2a2e33");
+  ink(ctx, x + 10, y + 6, 8, 6, "#8a9098");
+  ink(ctx, x + 20, y + 12, 8, 3, "#8a9098");
+  ink(ctx, x + 26, y + 10, 3, 6, "#5c656e");
+  ink(ctx, x + 8, y + 12, 4, 2, "#d8f4ff");
+}
+
+function drawToolRack(ctx, x, y) {
+  box(ctx, x + 4, y + 4, 24, 6, "#6b4428", "#c4956a", "#3e2614");
+  ink(ctx, x + 8, y + 8, 2, 18, "#8a9098");
+  ink(ctx, x + 14, y + 8, 2, 18, "#c4956a");
+  ink(ctx, x + 20, y + 8, 2, 18, "#8a9098");
+  ink(ctx, x + 6, y + 8, 6, 4, "#3d6b3a");
+  ink(ctx, x + 18, y + 8, 6, 4, "#3d6b3a");
+}
+
+/** Dirt path through the garden gate. Visual only — tiles stay walkable. */
+function drawGardenPath(ctx) {
+  // drawPebble paints a full tile using (tx, ty) only for the stone salt.
+  for (const [tx, ty] of [[52, 10], [52, 11], [52, 12], [51, 12]]) {
+    drawPebble(ctx, tx * TILE, ty * TILE, tx, ty);
+  }
+}
+
+/**
+ * Solid east-expansion props. Footprints come from LANDMARKS in town.js
+ * so collision and paint stay on the same tiles.
+ */
+function drawLandmarks(ctx) {
+  drawGardenPath(ctx);
+  for (const mark of LANDMARKS) {
+    const x = mark.tx * TILE;
+    const y = mark.ty * TILE;
+    const w = mark.w * TILE;
+    const h = mark.h * TILE;
+    if (mark.id.startsWith("garden-bed")) {
+      drawRaisedBed(ctx, x, y, w, h, gardenCropSalt(mark.id));
+    } else if (mark.id === "garden-shed") {
+      drawGardenShed(ctx, x, y, w, h);
+    } else if (mark.id === "garden-scarecrow") {
+      drawScarecrow(ctx, x, y);
+    } else if (mark.id === "garden-can") {
+      drawWateringCan(ctx, x, y);
+    } else if (mark.id === "garden-tools") {
+      drawToolRack(ctx, x, y);
+    } else if (mark.id.startsWith("library")) {
+      box(ctx, x + 2, y + 2, w - 4, h - 4, "#6b4428", "#c4956a", "#3e2614");
+      ink(ctx, x + 8, y + 8, w - 16, 4, "#1d4ed8");
+      ink(ctx, x + 8, y + 16, w - 16, 4, "#f7f1e4");
+      ink(ctx, x + 8, y + 24, w - 16, 4, "#e23b3b");
+      planterBox(ctx, x + 4, y + h - 12, 2);
+    } else if (mark.id.startsWith("kiln")) {
+      box(ctx, x + 4, y + 2, w - 8, h - 4, "#8d3a32", "#c45a48", "#5e221c");
+      ink(ctx, x + w / 2 - 4, y - 6, 8, 10, "#5c656e");
+      // Warm ember glow in the kiln mouth.
+      ink(ctx, x + 12, y + h - 18, w - 24, 10, "#3a1c10");
+      ink(ctx, x + 16, y + h - 14, w - 32, 4, "#e07a32");
+    } else if (mark.id.startsWith("club-post")) {
+      box(ctx, x + 10, y + 4, 12, h - 6, "#6b4428", "#c4956a", "#3e2614");
+      ink(ctx, x + 8, y + 2, 16, 6, "#f2c14e");
+    }
+  }
+}
+
+function drawActivityBoard(ctx, scene) {
+  // Drawn from the same rectangle as the solid post in town.js. The
+  // board sits in the top of the tile so a runner standing on the mat
+  // below does not cover the word. The three stripes are the menu:
+  // easy, speed, and the 5K clock. Original pixels, no borrowed mark.
+  const sign = scenePart(scene, "activity");
+  if (!sign) return;
+  const x = sign.x;
+  const y = sign.y;
+  box(ctx, x + 14, y + 20, 4, 12, "#6b4428", "#c4956a", "#3e2614");
+  box(ctx, x + 3, y + 2, 26, 20, "#f3e2c0", "#fff8ea", "#6b4428");
+  ink(ctx, x + 6, y + 1, 8, 3, "#8d6a3a");
+  ink(ctx, x + 8, y + 0, 4, 2, "#c4a574");
+  paintOutlinedText(ctx, "RUN", x + 8, y + 5, "#1c140f", 1);
+  ink(ctx, x + 6, y + 12, 20, 2, "#3d9a4a");
+  ink(ctx, x + 6, y + 15, 20, 2, "#e07a32");
+  ink(ctx, x + 6, y + 18, 20, 2, "#1d4ed8");
 }
 
 function drawCityPost(ctx, tx, ty) {
   const x = tx * TILE;
   const y = ty * TILE;
-  box(ctx, x + 13, y + 18, 6, 14, "#6b4428", "#c4956a", "#3e2614");
+  const theme = activeTheme;
+  const initials = theme.id === "ridgeview"
+    ? "RV"
+    : theme.id === "flatland"
+      ? "FL"
+      : "BC";
+  const stripe = theme.id === "ridgeview" ? theme.accentTeal : "#1d4ed8";
+  box(ctx, x + 13, y + 18, 6, 14, theme.chaletWood || "#6b4428", theme.chaletWoodLit || "#c4956a", "#3e2614");
   box(ctx, x + 1, y + 1, 30, 20, "#f7f1e4", "#fff8ea", "#6b4428");
-  ink(ctx, x + 2, y + 2, 28, 4, "#1d4ed8");
-  paintOutlinedText(ctx, "BC", x + 7, y + 8, "#1c140f", 2);
+  ink(ctx, x + 2, y + 2, 28, 4, stripe);
+  paintOutlinedText(ctx, initials, x + 7, y + 8, "#1c140f", 2);
 }
 
 function drawDepot(ctx, scene) {
@@ -1604,7 +2065,13 @@ export function paintActivationPads(ctx, world) {
 
 function drawAreaFences(ctx, scene) {
   for (const fence of scene.fences) {
-    if (fence.id.startsWith("park") || fence.id.startsWith("track")) paintFence(ctx, fence);
+    if (
+      fence.id.startsWith("park")
+      || fence.id.startsWith("track")
+      || fence.id.startsWith("garden")
+    ) {
+      paintFence(ctx, fence);
+    }
   }
 }
 
@@ -1615,8 +2082,12 @@ function drawAreaFences(ctx, scene) {
  * a separate layer that only turns on at dusk.
  */
 export function renderWorld(state, waterFrame = 0) {
-  const world = buildWorld(state);
-  const scene = sceneryLayout();
+  // Active map: Brick City, Ridgeview, Flatland, or a road between towns.
+  const world = buildActiveWorld(state);
+  activeTheme = themeFor(world.id);
+  const isBrick = world.id === "brick-city" || !world.id;
+  const isRidge = world.id === "ridgeview";
+  const scene = isBrick ? sceneryLayout() : sceneryLayoutForWorld(world);
   const canvas = document.createElement("canvas");
   canvas.width = COLS * TILE;
   canvas.height = ROWS * TILE;
@@ -1630,33 +2101,302 @@ export function renderWorld(state, waterFrame = 0) {
   // After the ground, before buildings and signs. The 5K letters paint
   // later, so they sit on the mat instead of hiding under it.
   paintActivationPads(ctx, world);
-  for (const building of BUILDINGS) {
+  const buildings = world.buildings || BUILDINGS;
+  const ridgeBuildings = activeTheme.buildingStyle === "ridgeview";
+  for (const building of buildings) {
     const px = building.x * TILE;
     const py = building.y * TILE;
-    if (building.id === "home") drawHome(ctx, px, py, scene);
-    if (building.id === "grocery") drawGrocery(ctx, px, py, scene);
-    if (building.id === "gym") drawGym(ctx, px, py, scene);
-    if (building.id === "store") drawStore(ctx, px, py, scene);
-    if (building.id === "clinic") drawClinic(ctx, px, py, scene);
-    if (building.id === "cafe") drawCafe(ctx, px, py, scene);
+    if (ridgeBuildings) {
+      if (building.id === "home") drawRidgeHome(ctx, px, py, scene);
+      if (building.id === "grocery") drawRidgeGrocery(ctx, px, py, scene);
+      if (building.id === "gym") drawRidgeGym(ctx, px, py, scene);
+      if (building.id === "store") drawRidgeStore(ctx, px, py, scene);
+      if (building.id === "clinic") drawRidgeClinic(ctx, px, py, scene);
+      if (building.id === "cafe") drawRidgeCafe(ctx, px, py, scene);
+    } else {
+      if (building.id === "home") drawHome(ctx, px, py, scene);
+      if (building.id === "grocery") drawGrocery(ctx, px, py, scene);
+      if (building.id === "gym") drawGym(ctx, px, py, scene);
+      if (building.id === "store") drawStore(ctx, px, py, scene);
+      if (building.id === "clinic") drawClinic(ctx, px, py, scene);
+      if (building.id === "cafe") drawCafe(ctx, px, py, scene);
+    }
   }
-  drawFountain(ctx, waterFrame);
-  drawGate(ctx, world.mountainOpen, scene);
-  drawDepot(ctx, scene);
-  for (const lamp of townLights().lamps) drawLampPost(ctx, lamp.x, lamp.y);
-  // Rails first, then boards. The 5K sign used to be under the west fence
-  // because the fence was the later stroke on the same pixels.
-  drawAreaFences(ctx, scene);
-  drawParkAndTrackSigns(ctx, scene);
-  // One welcome post. Do not draw a BC plaque per building. Those
-  // buildings already have their own name boards above.
-  for (const sign of CITY_SIGNS) drawCityPost(ctx, sign.tx, sign.ty);
-  if (state?.milestones?.includes("banner")) drawBanner(ctx, scene);
-  if (state?.milestones?.includes("flowers")) {
+  const mountainPlace = (world.places || []).find((place) => place.id === "mountain");
+  if (isBrick) {
+    drawFountain(ctx, waterFrame);
+    drawLandmarks(ctx);
+    drawActivityBoard(ctx, scene);
+    drawGate(ctx, world.mountainOpen, scene, mountainPlace || { tx: 30, ty: 6 });
+    drawDepot(ctx, scene);
+    for (const lamp of townLights().lamps) drawLampPost(ctx, lamp.x, lamp.y);
+    drawAreaFences(ctx, scene);
+    drawParkAndTrackSigns(ctx, scene);
+  } else {
+    drawLandmarksFrom(ctx, world.landmarks || []);
+    drawDepotAt(ctx, world);
+    if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
+    // No far-north peak scraps. Those were three stacked gray rectangles
+    // painted into the pine border, the same kind of leftover as the
+    // rock-pile slabs. The tree ring is the north edge.
+    if (mountainPlace) drawGate(ctx, world.mountainOpen, scene, mountainPlace);
+    // Same order as Brick City: rails first, then the trailhead board so
+    // letters sit on top of any rail that brushes the entrance tile.
+    if (isRidge) {
+      drawAreaFences(ctx, scene);
+      const parkSign = scenePart(scene, "park");
+      if (parkSign) drawTrailheadSign(ctx, parkSign);
+      // Same painter as the trailhead. Kind check so a future cream
+      // "track" label is not drawn as a second wooden board.
+      const trackBoard = scene.signs.find((item) => item.kind === "trailhead" && item.id === "track");
+      if (trackBoard) drawTrailheadSign(ctx, trackBoard);
+    }
+  }
+  // One welcome post per map.
+  const signs = world.signs || CITY_SIGNS;
+  for (const sign of signs) drawCityPost(ctx, sign.tx, sign.ty);
+  if (isBrick && state?.milestones?.includes("banner")) drawBanner(ctx, scene);
+  if (isBrick && state?.milestones?.includes("flowers")) {
     drawFlowerBed(ctx, 13 * TILE, 12 * TILE, 13, 12);
     drawFlowerBed(ctx, 22 * TILE, 17 * TILE, 22, 17);
     drawFlowerBed(ctx, 14 * TILE, 18 * TILE, 14, 18);
   }
-  if (state?.milestones?.includes("trail-marker")) drawTrailMarker(ctx);
+  if (isBrick && state?.milestones?.includes("trail-marker")) drawTrailMarker(ctx);
   return canvas;
+}
+
+/**
+ * Generic scenery boards for non–Brick City maps. Ridgeview also gets the
+ * trailhead park entrance (wooden TRAILS board + rustic rails) from
+ * RIDGEVIEW_PARK_ENTRANCE, and the track booth's wooden TRACK board from
+ * RIDGEVIEW_TRACK_ENTRANCE, so tests and paint share one list.
+ */
+export function sceneryLayoutForWorld(world) {
+  const buildings = world.buildings || [];
+  const origin = (id) => {
+    const building = buildings.find((item) => item.id === id);
+    if (!building) return { x: 0, y: 0 };
+    return { x: building.x * TILE, y: building.y * TILE };
+  };
+  const home = origin("home");
+  const gym = origin("gym");
+  const store = origin("store");
+  const grocery = origin("grocery");
+  const clinic = origin("clinic");
+  const cafe = origin("cafe");
+  const depot = (world.places || []).find((p) => p.id === "depot");
+  const initials = (world.info?.name || "??").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "??";
+  const parkScene = world.id === "ridgeview" ? parkEntranceScene(RIDGEVIEW_PARK_ENTRANCE) : { signs: [], fences: [] };
+  const trackBoard = world.id === "ridgeview" ? trailheadSign(RIDGEVIEW_TRACK_ENTRANCE.sign) : null;
+  return {
+    signs: [
+      boardRect("home", "INN", home.x + 70, home.y + 2),
+      boardRect("grocery", "GROCERY", grocery.x + 78, grocery.y + 24),
+      boardRect("gym", "GYM", gym.x + 78, gym.y + 8),
+      boardRect("store", "RUN STORE", store.x + 48, store.y + 78),
+      boardRect("clinic", "PT", clinic.x + 108, clinic.y + 4),
+      boardRect("cafe", "CAFE", cafe.x + 122, cafe.y + 42),
+      {
+        id: "depot",
+        kind: "label",
+        text: "DEPOT",
+        x: (depot?.tx ?? 19) * TILE + 8,
+        y: ((depot?.ty ?? 17) - 1) * TILE + 2,
+        w: 5 * 4,
+        h: 5,
+      },
+      ...parkScene.signs,
+      ...(trackBoard ? [trackBoard] : []),
+      ...(world.signs || []).map((sign) => ({
+        id: sign.id,
+        kind: "city",
+        text: initials,
+        x: sign.tx * TILE,
+        y: sign.ty * TILE,
+        w: TILE,
+        h: TILE,
+      })),
+    ],
+    fences: parkScene.fences,
+  };
+}
+
+/**
+ * Wooden name board shared by the trailhead and the track booth.
+ * Wide enough for the mini font at 2× plus a wood frame. An accent
+ * tints the plank stripe (lane red on TRACK). Leave it off for TRAILS
+ * so that board keeps the alpine teal.
+ */
+function trailheadSign(sign) {
+  if (!sign?.text) return null;
+  const scale = 2;
+  const text = sign.text;
+  const w = text.length * 4 * scale + 16;
+  const h = 5 * scale + 20;
+  const board = {
+    id: sign.id,
+    kind: "trailhead",
+    text,
+    x: sign.tx * TILE + 2,
+    y: sign.ty * TILE + 2,
+    w,
+    h,
+  };
+  if (sign.accent) board.accent = sign.accent;
+  return board;
+}
+
+/**
+ * Turn tile-based park entrance data into pixel boards and rails.
+ * Fence posts are inset so gate tiles (dirt spine, gym door gap) stay
+ * clear of rail paint. Split west segments share one tx so the gym
+ * opening looks like a gate between two finished rails.
+ */
+function parkEntranceScene(entrance) {
+  const board = trailheadSign(entrance?.sign);
+  if (!board) return { signs: [], fences: [] };
+  const signs = [board];
+  const fences = (entrance.fences || []).map((fence) => {
+    if (fence.kind === "h") {
+      return hFence(
+        fence.id,
+        fence.tx * TILE + 8,
+        fence.ty * TILE + 14,
+        Math.max(8, fence.len * TILE - 16),
+      );
+    }
+    return vFence(
+      fence.id,
+      fence.tx * TILE + 8,
+      fence.ty * TILE + 2,
+      Math.max(8, fence.len * TILE - 4),
+    );
+  });
+  return { signs, fences };
+}
+
+/**
+ * Alpine wooden trailhead board — two posts, a plank face, a small peak
+ * cap, and a readable label. Original pixels; not the cream city board.
+ */
+function drawTrailheadSign(ctx, sign) {
+  if (!sign) return;
+  const theme = activeTheme;
+  const x = sign.x;
+  const y = sign.y;
+  const w = sign.w;
+  const h = Math.max(22, sign.h - 8);
+  const wood = theme.chaletWood || "#3e2a18";
+  const woodLit = theme.chaletWoodLit || "#6b4428";
+  // Twin posts under the plank.
+  box(ctx, x + 4, y + 10, 5, 26, wood, woodLit, "#1a1008");
+  box(ctx, x + w - 9, y + 10, 5, 26, wood, woodLit, "#1a1008");
+  // Weathered cedar plank (Auburn / Chamonix trailhead mood).
+  box(ctx, x, y + 2, w, h, "#c4a06a", "#e8d0a4", "#8a6840");
+  // TRAILS keeps teal. TRACK passes the lane red so the booth stripe
+  // matches the oval instead of looking like a second trailhead.
+  ink(ctx, x + 2, y + 4, w - 4, 3, sign.accent || theme.accentTeal || "#2f6f6a");
+  // Tiny peak mark above the board — original chevron, not a brand mark.
+  ink(ctx, x + w / 2 - 4, y - 4, 8, 4, theme.accentTeal || "#2f6f6a");
+  ink(ctx, x + w / 2 - 2, y - 6, 4, 4, theme.accentWhite || "#f7f7f7");
+  paintOutlinedText(ctx, sign.text, x + 8, y + 10, "#1c140f", 2);
+}
+
+function drawLandmarksFrom(ctx, landmarks) {
+  for (const mark of landmarks) {
+    const x = mark.tx * TILE;
+    const y = mark.ty * TILE;
+    const w = mark.w * TILE;
+    const h = mark.h * TILE;
+    if (mark.id.startsWith("garden-bed")) {
+      drawRaisedBed(ctx, x, y, w, h, gardenCropSalt(mark.id));
+    } else if (mark.id === "garden-shed") {
+      drawGardenShed(ctx, x, y, w, h);
+    } else if (mark.id === "garden-scarecrow") {
+      drawScarecrow(ctx, x, y);
+    } else if (mark.id === "garden-can") {
+      drawWateringCan(ctx, x, y);
+    } else if (mark.id === "garden-tools") {
+      drawToolRack(ctx, x, y);
+    } else if (mark.id.startsWith("kiln")) {
+      // Flatland still places a kiln-stack. Ridgeview's copy was removed
+      // from its landmark list (a solid red block on grass, no door).
+      box(ctx, x + 4, y + 2, w - 8, h - 4, "#8d3a32", "#c45a48", "#5e221c");
+      ink(ctx, x + 12, y + h - 18, w - 24, 10, "#3a1c10");
+      ink(ctx, x + 16, y + h - 14, w - 32, 4, "#e07a32");
+    } else if (mark.id === "church") {
+      drawChurch(ctx, x, y, w, h);
+    } else if (mark.id === "race-arch") {
+      drawRaceArch(ctx, x, y, w, h);
+    } else if (mark.id.startsWith("trail-post")) {
+      drawTrailPost(ctx, x, y);
+    }
+  }
+}
+
+/**
+ * White church with a steeple and a small onion-dome cap. Landmark only —
+ * not a shop, not a race menu. Original design; no real parish mark.
+ */
+function drawChurch(ctx, x, y, w, h) {
+  const theme = activeTheme;
+  const bodyH = Math.max(24, h - 36);
+  // Opaque base across the whole landmark footprint so grass columns
+  // cannot show through between steeple / wall / door pieces.
+  ink(ctx, x, y, w, h, theme.churchWall || "#f7f7f7");
+  shingles(ctx, x + 4, y + 28, w - 8, 18, theme.churchSlate || theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+  box(ctx, x + 8, y + 42, w - 16, bodyH, theme.churchWall || "#f7f7f7", "#ffffff", "#c8c0b4");
+  // Steeple
+  ink(ctx, x + w / 2 - 8, y + 8, 16, 24, theme.churchSlate || theme.slateRoof);
+  ink(ctx, x + w / 2 - 6, y + 10, 12, 20, theme.slateRoofLit || "#8a9098");
+  // Onion-dome cap (seafoam accent, not a copied silhouette)
+  ink(ctx, x + w / 2 - 10, y + 2, 20, 10, theme.churchDome || theme.accentTeal);
+  ink(ctx, x + w / 2 - 6, y, 12, 6, theme.accentWhite);
+  ink(ctx, x + w / 2 - 2, y - 4, 4, 6, theme.accentBlack);
+  windowPane(ctx, x + w / 2 - 10, y + 52, 20, 28);
+  doorPanel(ctx, x + w / 2 - 10, y + h - 28, 20, 24, theme.chaletWood || "#3e2a18");
+}
+
+/** Race start/finish arch over the plaza. Original text only. */
+function drawRaceArch(ctx, x, y, w, h) {
+  const theme = activeTheme;
+  ink(ctx, x + 4, y + 8, 6, h - 8, theme.chaletWood || "#3e2a18");
+  ink(ctx, x + w - 10, y + 8, 6, h - 8, theme.chaletWood || "#3e2a18");
+  box(ctx, x + 2, y, w - 4, 16, theme.accentTeal, theme.accentWhite, theme.accentBlack);
+  paintOutlinedText(ctx, "RIDGE", x + Math.max(4, w / 2 - 18), y + 4, "#1c140f", 1);
+}
+
+function drawTrailPost(ctx, x, y) {
+  const theme = activeTheme;
+  ink(ctx, x + 14, y + 8, 4, 24, theme.chaletWood || "#3e2a18");
+  box(ctx, x + 4, y + 4, 24, 12, "#f2c14e", "#fff1c2", "#8a5a20");
+  paintOutlinedText(ctx, "TRAIL", x + 6, y + 6, "#1c140f", 1);
+}
+
+function drawDepotAt(ctx, world) {
+  const depot = (world.places || []).find((p) => p.id === "depot");
+  if (!depot) return;
+  const theme = activeTheme;
+  const x = depot.tx * TILE;
+  const y = (depot.ty - 1) * TILE;
+  if (theme.buildingStyle === "ridgeview") {
+    box(ctx, x + 2, y + 4, 8, TILE - 4, theme.chaletWood, theme.chaletWoodLit, "#1a1008");
+    box(ctx, x + 54, y + 4, 8, TILE - 4, theme.chaletWood, theme.chaletWoodLit, "#1a1008");
+    shingles(ctx, x, y, 64, 16, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
+    box(ctx, x + 14, y + 14, 36, 18, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  } else {
+    box(ctx, x + 2, y + 4, 8, TILE - 4, "#6b4428", "#c4956a", "#3e2614");
+    box(ctx, x + 54, y + 4, 8, TILE - 4, "#6b4428", "#c4956a", "#3e2614");
+    shingles(ctx, x, y, 64, 16, "#8d3a32", "#5e221c", "#c45a48");
+    box(ctx, x + 14, y + 14, 36, 18, "#f3e2c0", "#fff8ea", "#6b4428");
+  }
+  paintOutlinedText(ctx, "DEPOT", x + 8, y + 2, "#fff8ea", 1);
+}
+
+function drawActivityBoardAt(ctx, board) {
+  const x = board.kiosk.tx * TILE;
+  const y = board.kiosk.ty * TILE;
+  box(ctx, x + 14, y + 20, 4, 12, "#6b4428", "#c4956a", "#3e2614");
+  box(ctx, x + 3, y + 2, 26, 20, "#f3e2c0", "#fff8ea", "#6b4428");
+  paintOutlinedText(ctx, "RUN", x + 8, y + 5, "#1c140f", 1);
 }
