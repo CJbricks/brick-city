@@ -314,6 +314,14 @@ import {
   lakeportMenu,
 } from "@/lib/lakeport";
 import {
+  LIMESTONE_HALL_NAME,
+  OAK_CIRCUIT_NAME,
+  applyFlatlandLook,
+  applyFlatlandTaco,
+  flatlandChat,
+  flatlandMenu,
+} from "@/lib/flatland";
+import {
   BACKYARD_EVENTS,
   backyardById,
   backyardReward,
@@ -3010,6 +3018,14 @@ export function perform(state, action, roll = 0.5, rng = Math.random) {
       if (!read.ok) return refuse(state, read.lines);
       return finish(state, read.state, read.lines);
     }
+    case "flatland-taco": {
+      const eaten = applyFlatlandTaco(state);
+      if (!eaten.ok) return refuse(state, eaten.lines);
+      sample(eaten.state);
+      return finish(state, eaten.state, eaten.lines);
+    }
+    case "flatland-look":
+      return applyFlatlandLook(state, action.id);
     case "open-forecast":
       return finish(state, clone(state), forecastLines(state));
     default:
@@ -3249,6 +3265,10 @@ export function menuFor(locationId, state) {
   // this id belongs to the switch below (track, store, depot, ...).
   const lakeport = lakeportMenu(locationId, state);
   if (lakeport) return lakeport;
+  // Flatland's extra counters (taco, carts, the dome). Null falls through
+  // to the shared switch, so the Run Store and the grocery stay shared.
+  const flatland = flatlandMenu(locationId, state);
+  if (flatland) return flatland;
   switch (locationId) {
     case "home": {
       const meals = dailyCount(state.calendar, "homeMeals", "homeMealUsed");
@@ -3291,12 +3311,16 @@ export function menuFor(locationId, state) {
       // hears the old sentence. A later city adds one line about NEW.
       const arrival = catalogArrivalMessage(state);
       const inLakeport = state?.city === "lakeport";
+      const inFlatland = state?.city === "flatland";
+      const shopName = inLakeport ? BRASS_STOOP_NAME : inFlatland ? OAK_CIRCUIT_NAME : "Run Store";
       const stoop = inLakeport
         ? `${BRASS_STOOP_NAME}. You came down the stoop into dark painted wood, gold letters, and a warm lamp. Nia is on the stool.`
-        : "Manager Nia is lacing a demo shoe on the stool.";
+        : inFlatland
+          ? `${OAK_CIRCUIT_NAME}. Black painted wood, a limestone pier, one red lamp in the window. The letters are ours. Nia is on the stool.`
+          : "Manager Nia is lacing a demo shoe on the stool.";
       return {
-        title: inLakeport ? BRASS_STOOP_NAME : "Run Store",
-        speaker: inLakeport ? BRASS_STOOP_NAME : "Run Store",
+        title: shopName,
+        speaker: shopName,
         intro: arrival ? `${stoop}\n${arrival}` : stoop,
         items: [
           // One row, every day. The card behind it changes. The label
@@ -3318,11 +3342,14 @@ export function menuFor(locationId, state) {
         ],
       };
     }
-    case "grocery":
+    case "grocery": {
+      const hall = state?.city === "flatland";
       return {
-        title: "Grocery",
-        speaker: "Grocery",
-        intro: "The produce is better than the pastry case. Both are for sale.",
+        title: hall ? LIMESTONE_HALL_NAME : "Grocery",
+        speaker: hall ? LIMESTONE_HALL_NAME : "Grocery",
+        intro: hall
+          ? "Limestone Hall. Stone and timber, a covered entry, produce out front, string lights on the patio.\nFresh tortillas. A smoked brisket counter. The board says Hatch chile season."
+          : "The produce is better than the pastry case. Both are for sale.",
         items: [
           item(SHOP.meal.label, SHOP.meal.detail, { type: "buy", id: "meal" }, state.coins < SHOP.meal.cost, "Not enough coins."),
           item(SHOP.snack.label, SHOP.snack.detail, { type: "buy", id: "snack" }, state.coins < SHOP.snack.cost, "Not enough coins."),
@@ -3342,6 +3369,7 @@ export function menuFor(locationId, state) {
           ),
         ],
       };
+    }
     case "park":
       return {
         title: "Park",
@@ -3376,7 +3404,9 @@ export function menuFor(locationId, state) {
       return {
         title: "Local Track",
         speaker: "Track booth",
-        intro: "Lanes are open. The race boards are nailed to the booth.",
+        intro: state?.city === "flatland"
+          ? "Shoal Oval. The lane is open. Boards by the sidewalk list the usual races."
+          : "Lanes are open. The race boards are nailed to the booth.",
         items: [
           runItem(state, "intervals"),
           runItem(state, "threshold"),
@@ -3468,9 +3498,11 @@ export function menuFor(locationId, state) {
         );
       });
       return {
-        title: "Practice Yard",
+        title: state?.city === "flatland" ? "Bell Corral" : "Practice Yard",
         speaker: "Yard bell",
-        intro: "4.167 miles every hour. Last one standing wins the premier yards.",
+        intro: state?.city === "flatland"
+          ? "The hill-country corral. A bell, a chute, tents, and 4.167 miles every hour. Last one standing wins the premier yards."
+          : "4.167 miles every hour. Last one standing wins the premier yards.",
         items,
       };
     }
@@ -4624,6 +4656,8 @@ export function sponsorMenuItems(state) {
 export function chatLines(locationId, state = null) {
   const lakeportLine = lakeportChat(locationId);
   if (lakeportLine) return lakeportLine;
+  const flatlandLine = flatlandChat(locationId);
+  if (flatlandLine) return flatlandLine;
   if (locationId === "chat-juniper") {
     return {
       speaker: "Juniper Hale",
@@ -4747,7 +4781,8 @@ export function chatLines(locationId, state = null) {
       speaker: "Dark Mowdle",
       lines: [
         "Dark Mowdle. Flatland. Last one standing.",
-        "Backyard: 4.167 every hour on the bell. Practice yard is gentler. Premiers are not.",
+        "The bell corral is west, in the hills. 4.167 every hour. Practice is gentler. Premiers are not.",
+        "Granite Avenue runs to the dome. The lake and the bridges are south.",
       ],
     };
   }

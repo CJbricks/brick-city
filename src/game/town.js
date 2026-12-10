@@ -874,6 +874,13 @@ export function safePlayerPosition(state, world = null) {
     // an old blob that never stored them; Resume only needs x/y/facing.
     return { ...pos, x: pos.x, y: pos.y, facing };
   }
+  // Flatland was rebuilt as a larger city. An old farm coordinate is not
+  // "near" the new street it happens to overlap, so a blocked save wakes
+  // at the inn instead of the closest open tile. A tile that is still
+  // walkable is left where it was. The save version stays v1.
+  if ((map?.id || currentMapId(state)) === "flatland") {
+    return homeSpawnFor("flatland");
+  }
   // Prefer a nearby open tile (same district) over a hard teleport to the
   // square, so a cleanup that turned asphalt into grass does not yank
   // the runner across town. Save format is unchanged: still x/y/facing.

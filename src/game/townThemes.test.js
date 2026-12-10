@@ -41,6 +41,12 @@ describe("town themes", () => {
     expect(LAKEPORT_THEME.navy).toBe("#0A1E32");
     expect(LAKEPORT_THEME.brass).toBe("#9A825C");
     expect(LAKEPORT_THEME.grassA).not.toBe(BRICK_CITY_THEME.grassA);
+    expect(FLATLAND_THEME.buildingStyle).toBe("flatland");
+    expect(FLATLAND_THEME.treeShape).toBe("liveoak");
+    expect(FLATLAND_THEME.grassA).not.toBe(BRICK_CITY_THEME.grassA);
+    expect(FLATLAND_THEME.ink).toBe("#121416");
+    expect(FLATLAND_THEME.sunset).toBe("#E25B2A");
+    expect(FLATLAND_THEME.granite).toBe("#C98986");
     expect(RIDGEVIEW_THEME.slateRoof).toBeTruthy();
     expect(RIDGEVIEW_THEME.chaletWall).toBeTruthy();
     expect(RIDGEVIEW_THEME.auburnBrick).toBeTruthy();

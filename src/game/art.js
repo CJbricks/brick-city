@@ -84,6 +84,7 @@ import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
 import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
 import { drawLakeportBuilding, drawLakeportLandmark, drawLakeportLanes, drawLakeportScenery } from "@/game/lakeportArt";
+import { drawFlatlandBuilding, drawFlatlandLandmark, drawFlatlandScenery } from "@/game/flatlandArt";
 
 /** Set once per renderWorld so tile and building drawers share one look. */
 let activeTheme = BRICK_CITY_THEME;
@@ -276,6 +277,83 @@ export const PALETTES = {
     shoe: "#f7f7f7",
     sole: "#24366b",
     lace: "#f2c14e",
+  },
+  // Flatland kits. Rappid black and sunset red, live oak, pink granite.
+  // Original pixels. No shop name on the shirt.
+  ink: {
+    cap: "#121416",
+    panel: "#F7F4EE",
+    hair: "#1A120E",
+    skin: "#C68642",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#121416",
+    stripe: "#E25B2A",
+    trim: "#F7F4EE",
+    shorts: "#2A2E32",
+    shoe: "#F7F4EE",
+    sole: "#E25B2A",
+    lace: "#121416",
+  },
+  sunset: {
+    cap: "#E25B2A",
+    panel: "#F7F4EE",
+    hair: "#3A2418",
+    skin: "#E0B090",
+    eye: "#1c1c1c",
+    mouth: "#c45b4a",
+    shirt: "#E25B2A",
+    stripe: "#F7F4EE",
+    trim: "#121416",
+    shorts: "#121416",
+    shoe: "#F7F4EE",
+    sole: "#121416",
+    lace: "#E25B2A",
+  },
+  oak: {
+    cap: "#1E3D28",
+    panel: "#E7D7B8",
+    hair: "#1A120E",
+    skin: "#C68642",
+    eye: "#1c1c1c",
+    mouth: "#a85a48",
+    shirt: "#1E3D28",
+    stripe: "#E7D7B8",
+    trim: "#6B4A32",
+    shorts: "#E7D7B8",
+    shoe: "#6B4A32",
+    sole: "#1E3D28",
+    lace: "#E7D7B8",
+  },
+  granite: {
+    cap: "#C98986",
+    panel: "#F3E6D0",
+    hair: "#3A2418",
+    skin: "#E8B48A",
+    eye: "#1c1c1c",
+    mouth: "#c45b4a",
+    shirt: "#C98986",
+    stripe: "#F7F4EE",
+    trim: "#5C3836",
+    shorts: "#3E2A1C",
+    shoe: "#F7F4EE",
+    sole: "#8A5552",
+    lace: "#C98986",
+  },
+  coral: {
+    cap: "#DF5641",
+    panel: "#F7F4EE",
+    hair: "#2A160F",
+    skin: "#F3C7A4",
+    eye: "#1c1c1c",
+    mouth: "#c45b4a",
+    shirt: "#DF5641",
+    stripe: "#F7F4EE",
+    trim: "#121416",
+    shorts: "#121416",
+    shoe: "#F7F4EE",
+    sole: "#DF5641",
+    lace: "#121416",
   },
 };
 
@@ -1060,7 +1138,7 @@ function drawSidewalk(ctx, px, py, x, y, ground) {
   // walk reads as a path from the curb to the door. Edges that meet a
   // road stay open (no dark lip) so the seam reads as a join, not a cut.
   const n = hash(x, y);
-  ink(ctx, px, py, TILE, TILE, "#d7d0c3");
+  ink(ctx, px, py, TILE, TILE, activeTheme.sidewalk || "#d7d0c3");
   const at = (dx, dy) => ground?.[y + dy]?.[x + dx];
   if (!isPavement(at(0, -1))) ink(ctx, px, py, TILE, 1, "#f6f1e6");
   if (!isPavement(at(0, 1))) ink(ctx, px, py + TILE - 2, TILE, 2, "#a9a193");
@@ -1107,6 +1185,10 @@ function drawTree(ctx, px, py, x, y) {
     drawElm(ctx, px, py);
     return;
   }
+  if (theme.treeShape === "liveoak") {
+    drawLiveOak(ctx, px, py);
+    return;
+  }
   const cx = px + 16;
   const top = py + 3;
   const bands = [8, 12, 16, 20, 22, 24, 24, 22, 18, 14];
@@ -1145,6 +1227,19 @@ function drawConifer(ctx, px, py, x, y) {
   ink(ctx, cx - 2, top + 2, 3, 2, theme.treeHighlight);
   ink(ctx, cx - 2, top + 28, 4, 4, OUTLINE);
   ink(ctx, cx - 1, top + 28, 2, 3, theme.treeTrunk);
+}
+
+/** Wide, low canopy. A live oak, not a round candy tree and not an elm. */
+function drawLiveOak(ctx, px, py) {
+  const theme = activeTheme;
+  const cx = px + 16;
+  ink(ctx, cx - 15, py + 12, 30, 12, theme.treeBands[1]);
+  ink(ctx, cx - 12, py + 8, 24, 10, theme.treeBands[0]);
+  ink(ctx, cx - 6, py + 10, 10, 4, theme.treeHighlight);
+  ink(ctx, cx - 14, py + 16, 8, 4, theme.treeBands[2]);
+  ink(ctx, cx + 4, py + 16, 8, 4, theme.treeBands[2]);
+  ink(ctx, cx - 2, py + 20, 4, 10, theme.treeTrunk);
+  ink(ctx, cx - 1, py + 20, 1, 8, theme.treeTrunkLit);
 }
 
 function drawElm(ctx, px, py) {
@@ -2108,8 +2203,16 @@ function drawCityPost(ctx, tx, ty) {
     ? "RV"
     : theme.id === "flatland"
       ? "FL"
-      : "BC";
-  const stripe = theme.id === "ridgeview" ? theme.accentTeal : "#1d4ed8";
+      : theme.id === "lakeport"
+        ? "LP"
+        : "BC";
+  const stripe = theme.id === "flatland"
+    ? (theme.sunset || "#E25B2A")
+    : theme.id === "ridgeview"
+      ? theme.accentTeal
+      : theme.id === "lakeport"
+        ? (theme.navy || "#0A1E32")
+        : "#1d4ed8";
   box(ctx, x + 13, y + 18, 6, 14, theme.chaletWood || "#6b4428", theme.chaletWoodLit || "#c4956a", "#3e2614");
   box(ctx, x + 1, y + 1, 30, 20, "#f7f1e4", "#fff8ea", "#6b4428");
   ink(ctx, x + 2, y + 2, 28, 4, stripe);
@@ -2206,7 +2309,7 @@ export function renderWorld(state, waterFrame = 0) {
   const isRidge = world.id === "ridgeview";
   const scene = isBrick ? sceneryLayout() : sceneryLayoutForWorld(world);
   const canvas = document.createElement("canvas");
-  // This world's grid, not the 72×66 constant. Lakeport is larger.
+  // This world's grid, not the 72×66 constant. Lakeport and Flatland are larger.
   const rows = world.ground.length;
   const cols = world.ground[0].length;
   canvas.width = cols * TILE;
@@ -2224,10 +2327,13 @@ export function renderWorld(state, waterFrame = 0) {
   const buildings = world.buildings || BUILDINGS;
   const ridgeBuildings = activeTheme.buildingStyle === "ridgeview";
   const lakeBuildings = activeTheme.buildingStyle === "lakeport";
+  const flatBuildings = activeTheme.buildingStyle === "flatland";
   for (const building of buildings) {
     const px = building.x * TILE;
     const py = building.y * TILE;
-    if (lakeBuildings) {
+    if (flatBuildings) {
+      drawFlatlandBuilding(ctx, building, activeTheme);
+    } else if (lakeBuildings) {
       drawLakeportBuilding(ctx, building, activeTheme);
     } else if (ridgeBuildings) {
       if (building.id === "home") drawRidgeHome(ctx, px, py, scene);
@@ -2258,6 +2364,7 @@ export function renderWorld(state, waterFrame = 0) {
   } else {
     drawLandmarksFrom(ctx, world.landmarks || []);
     if (world.id === "lakeport") drawLakeportScenery(ctx, activeTheme);
+    if (world.id === "flatland") drawFlatlandScenery(ctx, activeTheme);
     drawDepotAt(ctx, world);
     if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
     // No far-north peak scraps. Those were three stacked gray rectangles
@@ -2432,6 +2539,9 @@ function drawLandmarksFrom(ctx, landmarks) {
     const y = mark.ty * TILE;
     const w = mark.w * TILE;
     const h = mark.h * TILE;
+    if (activeTheme.buildingStyle === "flatland" && drawFlatlandLandmark(ctx, mark, activeTheme)) {
+      continue;
+    }
     if (activeTheme.buildingStyle === "lakeport" && drawLakeportLandmark(ctx, mark, activeTheme)) {
       continue;
     }
@@ -2446,8 +2556,8 @@ function drawLandmarksFrom(ctx, landmarks) {
     } else if (mark.id === "garden-tools") {
       drawToolRack(ctx, x, y);
     } else if (mark.id.startsWith("kiln")) {
-      // Flatland still places a kiln-stack. Ridgeview's copy was removed
-      // from its landmark list (a solid red block on grass, no door).
+      // Kept for an old id. Flatland's rebuild dropped its kiln block.
+      // Ridgeview's copy was already gone (a solid red rectangle, no door).
       box(ctx, x + 4, y + 2, w - 8, h - 4, "#8d3a32", "#c45a48", "#5e221c");
       ink(ctx, x + 12, y + h - 18, w - 24, 10, "#3a1c10");
       ink(ctx, x + 16, y + h - 14, w - 32, 4, "#e07a32");
@@ -2511,6 +2621,11 @@ function drawDepotAt(ctx, world) {
     box(ctx, x + 54, y + 4, 8, TILE - 4, theme.chaletWood, theme.chaletWoodLit, "#1a1008");
     shingles(ctx, x, y, 64, 16, theme.slateRoof, theme.slateRoofDark, theme.slateRoofLit);
     box(ctx, x + 14, y + 14, 36, 18, theme.chaletWall, theme.chaletWallLit, theme.chaletWallShade);
+  } else if (theme.buildingStyle === "flatland") {
+    box(ctx, x + 2, y + 4, 8, TILE - 4, theme.timberShade || "#3E2A1C", theme.timber || "#6B4A32", "#1a1008");
+    box(ctx, x + 54, y + 4, 8, TILE - 4, theme.timberShade || "#3E2A1C", theme.timber || "#6B4A32", "#1a1008");
+    shingles(ctx, x, y, 64, 16, theme.ink || "#121416", "#2A2E32", theme.sunset || "#E25B2A");
+    box(ctx, x + 14, y + 14, 36, 18, theme.limestone || "#E7D7B8", theme.limestoneLit || "#F3E6D0", theme.limestoneShade || "#B7A48A");
   } else {
     box(ctx, x + 2, y + 4, 8, TILE - 4, "#6b4428", "#c4956a", "#3e2614");
     box(ctx, x + 54, y + 4, 8, TILE - 4, "#6b4428", "#c4956a", "#3e2614");
@@ -2523,7 +2638,11 @@ function drawDepotAt(ctx, world) {
 function drawActivityBoardAt(ctx, board) {
   const x = board.kiosk.tx * TILE;
   const y = board.kiosk.ty * TILE;
-  box(ctx, x + 14, y + 20, 4, 12, "#6b4428", "#c4956a", "#3e2614");
-  box(ctx, x + 3, y + 2, 26, 20, "#f3e2c0", "#fff8ea", "#6b4428");
-  paintOutlinedText(ctx, "RUN", x + 8, y + 5, "#1c140f", 1);
+  const theme = activeTheme;
+  const wood = theme.timber || "#6b4428";
+  const face = theme.limestone || "#f3e2c0";
+  box(ctx, x + 14, y + 20, 4, 12, theme.timberShade || "#6b4428", wood, "#3e2614");
+  box(ctx, x + 3, y + 2, 26, 20, face, theme.limestoneLit || "#fff8ea", theme.ink || "#6b4428");
+  if (theme.sunset) ink(ctx, x + 5, y + 4, 22, 2, theme.sunset);
+  paintOutlinedText(ctx, "RUN", x + 8, y + 8, "#1c140f", 1);
 }

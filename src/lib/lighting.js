@@ -23,6 +23,7 @@
 
 import { TILE, BUILDINGS } from "@/game/town";
 import { compositionFor, knownBuildingIds } from "@/game/buildingKit";
+import { flatlandOpenings } from "@/game/flatlandArt";
 
 export const MOODS = [
   {
@@ -99,7 +100,12 @@ export function townLights(buildings = BUILDINGS) {
     if (!building || !comp) continue;
     const ox = building.x * TILE;
     const oy = building.y * TILE;
-    for (const pane of comp.windows || []) {
+    // Flatland paints its own rhythm. The glow has to use those rects,
+    // or the night windows float off the glass.
+    const panes = building.face === "flatland"
+      ? flatlandOpenings(building).windows
+      : (comp.windows || []);
+    for (const pane of panes) {
       windows.push(window(id, ox + pane.x, oy + pane.y, pane.w, pane.h));
     }
   }
