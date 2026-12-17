@@ -12,11 +12,17 @@
  * Colors are the Flatland theme: limestone, pink granite, live oak, sunset,
  * lake blue, plus Rappid's black and red and The Loop's coral and wood.
  * No logos, no brand names on the walls. See "Flatland" in docs/NOTES.md.
+ *
+ * Door and window rectangles stay in flatlandOpenings / landmarkOpenings.
+ * artPolish paints the eave shadow, cornice, and the threshold on those
+ * same boxes. Felt pennants are placed by art.js, inside the footprint,
+ * and never on an asphalt tile.
  */
 
 import { TILE } from "@/game/maps/shared";
 import { rectInsideFootprint, rectsOverlap } from "@/game/buildingKit";
 import { FLATLAND_DRESSING } from "@/game/maps/layouts/flatlandLayout";
+import { paintBuildingDepth } from "@/game/artPolish";
 
 const MINI = {
   A: ["010", "101", "111", "101", "101"],
@@ -267,6 +273,32 @@ function drawOpenings(ctx, ox, oy, open, theme) {
   if (open.door) doorSlab(ctx, open.door, ox, oy, theme, true);
 }
 
+function facingOf(building) {
+  const lx = building.door.x - building.x;
+  const ly = building.door.y - building.y;
+  if (ly === 0) return "north";
+  if (ly === building.h - 1) return "south";
+  if (lx === building.w - 1) return "east";
+  return "west";
+}
+
+/**
+ * Shadow, cornice, and a threshold on the opening this file already
+ * computed. The door rectangle is not edited.
+ */
+function polishFace(ctx, ox, oy, tilesW, tilesH, door, facing) {
+  const w = tilesW * TILE;
+  const h = tilesH * TILE;
+  paintBuildingDepth(ctx, ox, oy, {
+    tilesW,
+    tilesH,
+    facing: facing || "south",
+    roof: { x: 4, y: 4, w: Math.max(8, w - 8), h: 6 },
+    wall: { x: 2, y: 12, w: Math.max(8, w - 4), h: Math.max(8, h - 16) },
+    door,
+  }, "stone");
+}
+
 function shell(ctx, ox, oy, w, h, theme) {
   courses(ctx, ox + 2, oy + 2, w - 4, h - 4, theme.limestone, theme.limestoneLit, theme.limestoneShade, theme.timber);
   ink(ctx, ox + 4, oy + 4, w - 8, 4, theme.ink);
@@ -312,6 +344,7 @@ export function drawFlatlandBuilding(ctx, building, theme) {
     ink(ctx, ox + 16, oy + h - 8, 10, 6, theme.granite);
     ink(ctx, ox + w - 28, oy + h - 8, 10, 6, theme.liveOak || theme.grassA);
   }
+  polishFace(ctx, ox, oy, building.w, building.h, open.door, facingOf(building));
 }
 
 function drawOakCircuit(ctx, ox, oy, w, h, open, theme) {
@@ -329,6 +362,7 @@ function drawOakCircuit(ctx, ox, oy, w, h, open, theme) {
     ink(ctx, ox + lamp.x + 6, oy + lamp.y + 6, 6, 6, theme.sunset);
     ink(ctx, ox + lamp.x + 8, oy + lamp.y + 4, 2, 2, theme.paper);
   }
+  polishFace(ctx, ox, oy, w / TILE, h / TILE, open.door, "north");
 }
 
 function drawLimestoneHall(ctx, ox, oy, w, h, open, theme) {
@@ -346,6 +380,7 @@ function drawLimestoneHall(ctx, ox, oy, w, h, open, theme) {
     ink(ctx, ox + win.x + 4, oy + win.y + win.h - 8, 8, 6, crate);
     ink(ctx, ox + win.x + 14, oy + win.y + win.h - 7, 6, 5, index % 2 ? "#E7C84A" : "#DF5641");
   });
+  polishFace(ctx, ox, oy, w / TILE, h / TILE, open.door, "south");
 }
 
 function drawMark(ctx, mark, theme) {
@@ -382,6 +417,7 @@ function drawMark(ctx, mark, theme) {
   if (mark.id === "venue-hall") {
     for (let i = 0; i < 4; i += 1) ink(ctx, x + 16 + i * 24, y + h - 16, 3, 3, theme.sunset);
   }
+  polishFace(ctx, x, y, mark.w, mark.h, open.door, mark.edge || "south");
   return true;
 }
 
@@ -402,9 +438,13 @@ function drawCapitol(ctx, x, y, w, h, open, theme) {
   ink(ctx, x + w / 2 - 12, y + 2, 24, 10, theme.sunset);
   ink(ctx, x + w / 2 - 4, y - 4, 8, 8, theme.paper);
   ink(ctx, x + w / 2 - 1, y - 8, 2, 6, theme.ink);
+  ink(ctx, x + w / 2 - 16, y + 10, 2, 12, theme.graniteShade || theme.ink);
+  ink(ctx, x + w / 2 - 1, y + 6, 2, 16, theme.sunset);
+  ink(ctx, x + w / 2 + 14, y + 10, 2, 12, theme.graniteShade || theme.ink);
   if (open.door) doorSlab(ctx, open.door, x, y, theme, true);
   for (const win of open.windows) pane(ctx, x + win.x, y + win.y, win.w, win.h, theme);
   paintText(ctx, "DOME", x + 12, y + h - 18, theme.ink, 1);
+  polishFace(ctx, x, y, w / TILE, h / TILE, open.door, "south");
 }
 
 function drawTower(ctx, x, y, w, h, open, theme) {
@@ -418,6 +458,7 @@ function drawTower(ctx, x, y, w, h, open, theme) {
   ink(ctx, x + w / 2 - 5, y + 26, 6, 2, theme.ink);
   if (open.door) doorSlab(ctx, open.door, x, y, theme, true);
   for (const win of open.windows) pane(ctx, x + win.x, y + win.y, win.w, win.h, theme);
+  polishFace(ctx, x, y, w / TILE, h / TILE, open.door, "south");
 }
 
 function drawBell(ctx, x, y, theme) {
@@ -471,6 +512,10 @@ function drawBridgeTower(ctx, x, y, w, h, theme) {
   // Cables toward the deck. The road under them stays open.
   ink(ctx, x + w - 2, y + 10, 10, 1, theme.limestoneLit);
   ink(ctx, x + w - 2, y + 16, 8, 1, theme.sunset);
+  // A bat on the limestone, inside the tower, not on the deck.
+  ink(ctx, x + 8, y + 24, 10, 2, theme.ink);
+  ink(ctx, x + 6, y + 22, 4, 2, theme.ink);
+  ink(ctx, x + 16, y + 22, 4, 2, theme.ink);
 }
 
 function drawSpringHouse(ctx, x, y, w, h, open, theme) {

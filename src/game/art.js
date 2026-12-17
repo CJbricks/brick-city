@@ -51,7 +51,14 @@
  * a little texture, and curbs — no zebra hashes, no lane dashes. Unique
  * layouts put sidewalks beside streets often; the old neighbor heuristic
  * then stamped white stripes down whole blocks. Collision stays "r".
- * See "Plain gray roads" in docs/NOTES.md.
+ * Ground-edge foam, grass feathering, and sidewalk shade from artPolish
+ * never run on an "r" tile. See "Plain gray roads" in docs/NOTES.md.
+ *
+ * Building depth (eave shadow, cornice, door jamb, threshold) is measured
+ * in artPolish.js and painted around the buildingKit door. The door box
+ * itself does not move. Felt pennants are the same idea: original wool
+ * triangles on walls, gantries, and sidewalks, with the tip drawn again
+ * by Overworld so it can sway one pixel. See "Art style polish".
  *
  * dirtStyle (cobble plaza, pebble trails) is Brick City's absolute tile
  * boxes. Ridgeview's plaza letter is "d" too, but those boxes clipped a
@@ -84,7 +91,23 @@ import { townLights } from "@/lib/lighting";
 import { applyBrandOutfit, gearTint, hatColors } from "@/game/brandColors";
 import { BRICK_CITY_THEME, themeFor } from "@/game/townThemes";
 import { drawLakeportBuilding, drawLakeportLandmark, drawLakeportLanes, drawLakeportScenery } from "@/game/lakeportArt";
-import { drawFlatlandBuilding, drawFlatlandLandmark, drawFlatlandScenery } from "@/game/flatlandArt";
+import { drawFlatlandBuilding, drawFlatlandLandmark, drawFlatlandScenery, flatlandOpenings } from "@/game/flatlandArt";
+import { LAKEPORT_DRESSING } from "@/game/maps/layouts/lakeportLayout";
+import { FLATLAND_DRESSING } from "@/game/maps/layouts/flatlandLayout";
+import {
+  KIT_PENNANT_OFFSET,
+  applyNpcStyle,
+  feltPalette,
+  feltPennantBody,
+  flatlandPennantLocal,
+  groundEdgeBands,
+  npcStyleFor,
+  paintBuildingDepth,
+  paintRects,
+  pennantClearsOpenings,
+  pennantHitsAsphalt,
+  waterGlints,
+} from "@/game/artPolish";
 
 /** Set once per renderWorld so tile and building drawers share one look. */
 let activeTheme = BRICK_CITY_THEME;
@@ -843,7 +866,24 @@ function blitRows(ctx, ox, oy, rows, palette, gender) {
  */
 export function drawRunnerSprite(ctx, ox, oy, pose, frame, palette, gender) {
   const pal = resolvePalette(palette, gender);
-  blitRows(ctx, ox, oy, buildRunnerRows(pose, frame, gender, pal.carryKind), pal, gender);
+  // npcStyle is only set for townspeople. The player's sheet leaves it
+  // off, so a sponsor outfit does not grow a random beanie.
+  const rows = applyNpcStyle(
+    buildRunnerRows(pose, frame, gender, pal.carryKind),
+    pal.npcStyle,
+    pose,
+  );
+  blitRows(ctx, ox, oy, rows, pal, gender);
+}
+
+/**
+ * Townsperson colors plus a stable hat and pack/bib/jacket.
+ * The id picks the style, so Willa is always Willa.
+ */
+export function npcLook(npc) {
+  const gender = npc?.gender === "female" ? "female" : "male";
+  const base = resolvePalette(npc?.palette, gender);
+  return { ...base, npcStyle: npcStyleFor(npc?.id || npc?.name || "town") };
 }
 
 /** Twelve frames: 4 down, 4 up, 4 side. Each four is idle, strideA, idle, strideB. */
@@ -1258,11 +1298,11 @@ function drawWater(ctx, px, py, x, y, frame, ground) {
   const deep = theme.waterDeep || (frame ? "#2f86c8" : "#2676b4");
   const mid = theme.water || (frame ? "#2f86c8" : "#2676b4");
   ink(ctx, px, py, TILE, TILE, frame ? mid : deep);
-  const shift = frame ? 4 : 0;
-  const glint = theme.waterLite || "#8fd0ea";
-  ink(ctx, px + 3 + shift, py + 7, 12, 2, glint);
-  ink(ctx, px + 14 - shift, py + 16, 10, 2, theme.waterLite || "#d4f2fb");
-  ink(ctx, px + 6, py + 24, 8, 1, "#1d5e96");
+  // Two crisp ripple bars. artPolish owns the coordinates so the overlay
+  // glint on big towns uses the same snap, not a new random speckle.
+  for (const glint of waterGlints(frame ? 1 : 0)) {
+    ink(ctx, px + glint.x, py + glint.y, glint.w, glint.h, theme.waterLite || glint.color);
+  }
   const shore = (dx, dy) => ground[y + dy]?.[x + dx] !== "w";
   if (shore(0, -1)) ink(ctx, px, py, TILE, 2, "#1a4e78");
   if (shore(0, 1)) ink(ctx, px, py + TILE - 2, TILE, 2, "#143e60");
@@ -1382,6 +1422,25 @@ function drawTile(ctx, code, x, y, ground, waterFrame) {
       break;
     default:
       drawGrass(ctx, px, py, x, y);
+  }
+  paintGroundEdges(ctx, code, x, y, ground);
+}
+
+/**
+ * Shore foam, trail feather, and sidewalk shade. The bands are painted
+ * on this tile only. Asphalt ("r") gets an empty list on purpose.
+ */
+function paintGroundEdges(ctx, code, x, y, ground) {
+  const bands = groundEdgeBands(code, {
+    n: ground[y - 1]?.[x],
+    s: ground[y + 1]?.[x],
+    w: ground[y]?.[x - 1],
+    e: ground[y]?.[x + 1],
+  });
+  const px = x * TILE;
+  const py = y * TILE;
+  for (const band of bands) {
+    ink(ctx, px + band.x, py + band.y, band.w, band.h, band.color);
   }
 }
 
@@ -1880,9 +1939,18 @@ function drawRidgeCafe(ctx, ox, oy, scene) {
   paintCompDoor(ctx, ox, oy, comp.door, theme.accentWhite, true);
   paintCompWindows(ctx, ox, oy, comp.windows);
   drawRoaster(ctx, ox + 42, oy + 52);
+  paintStringBulbs(ctx, ox, oy);
   bench(ctx, ox + 130, oy + 100);
   planterBox(ctx, ox + 48, oy + 102, 3);
   paintBoard(ctx, scenePart(scene, "cafe"));
+}
+
+/** Four warm bulbs. The same offsets feed the night shimmer. */
+function paintStringBulbs(ctx, ox, oy) {
+  ink(ctx, ox + 36, oy + 44, 68, 1, "#3a2418");
+  for (let i = 0; i < 4; i += 1) {
+    ink(ctx, ox + 40 + i * 16, oy + 46, 4, 4, i % 2 ? "#fff6d0" : "#f2c14e");
+  }
 }
 
 function drawCafe(ctx, ox, oy, scene) {
@@ -1897,6 +1965,7 @@ function drawCafe(ctx, ox, oy, scene) {
   paintCompWindows(ctx, ox, oy, comp.windows);
   drawRoaster(ctx, ox + 42, oy + 52);
   ink(ctx, ox + 34, oy + 52, 80, 2, "#d8f4ff");
+  paintStringBulbs(ctx, ox, oy);
   bench(ctx, ox + 130, oy + 100);
   planterBox(ctx, ox + 48, oy + 102, 3);
   paintBoard(ctx, scenePart(scene, "cafe"));
@@ -2362,6 +2431,12 @@ export function renderWorld(state, waterFrame = 0) {
       if (building.id === "clinic") drawClinic(ctx, px, py, scene);
       if (building.id === "cafe") drawCafe(ctx, px, py, scene);
     }
+    // Flatland doors come from flatlandOpenings, so that file paints its
+    // own depth. Everyone else shares the kit door box.
+    if (!flatBuildings) {
+      const comp = compositionFor(building.id);
+      if (comp) paintBuildingDepth(ctx, px, py, comp, lakeBuildings ? "stone" : "wood");
+    }
   }
   const mountainPlace = (world.places || []).find((place) => place.id === "mountain");
   if (isBrick) {
@@ -2407,7 +2482,141 @@ export function renderWorld(state, waterFrame = 0) {
     drawFlowerBed(ctx, 14 * TILE, 18 * TILE, 14, 18);
   }
   if (isBrick && state?.milestones?.includes("trail-marker")) drawTrailMarker(ctx);
+  // Pennant cloth, after the walls, so a flag on a gantry is not hidden.
+  // The breezy tip is not in this pass. Overworld draws that.
+  for (const anchor of feltPennantAnchors(world, state)) {
+    paintRects(ctx, feltPennantBody(anchor.x, anchor.y, anchor));
+  }
   return canvas;
+}
+
+/** Short original words. Three letters fit the wide part of the triangle. */
+function pennantWord(town, id) {
+  const words = {
+    "brick-city": { home: "BC", grocery: "MKT", gym: "GYM", store: "RUN", clinic: "PT", cafe: "CUP" },
+    ridgeview: { home: "INN", grocery: "MKT", gym: "GYM", store: "RUN", clinic: "PT", cafe: "CUP" },
+    lakeport: { home: "INN", grocery: "MRT", gym: "LP", store: "BAY", clinic: "PT", cafe: "INK" },
+  };
+  return words[town]?.[id] || KIT_PENNANT_OFFSET[id]?.text || "RUN";
+}
+
+function considerPennant(anchors, ground, anchor) {
+  const full = { w: 24, h: 14, ...anchor };
+  if (pennantHitsAsphalt(ground, full)) return;
+  anchors.push(full);
+}
+
+/**
+ * Where a felt pennant hangs. Every anchor is checked against asphalt
+ * before it is kept. Building spots use the kit or Flatland openings so
+ * the cloth does not cover a door or a window.
+ */
+export function feltPennantAnchors(world, state) {
+  const town = world?.id || "brick-city";
+  const palette = feltPalette(town);
+  const ground = world?.ground || [];
+  const anchors = [];
+  const add = (anchor) => considerPennant(anchors, ground, { palette, ...anchor });
+
+  for (const building of world?.buildings || []) {
+    const ox = building.x * TILE;
+    const oy = building.y * TILE;
+    if (building.face === "flatland") {
+      const open = flatlandOpenings(building);
+      const local = { ...flatlandPennantLocal(building.w), text: building.id === "store" ? "OAK" : building.id === "cafe" ? "CUP" : "FL" };
+      if (!pennantClearsOpenings(local, open.door, open.windows)) continue;
+      add({ x: ox + local.x, y: oy + local.y, w: local.w, h: local.h, text: local.text });
+      continue;
+    }
+    const spot = KIT_PENNANT_OFFSET[building.id];
+    const comp = compositionFor(building.id);
+    if (spot && comp && pennantClearsOpenings({ ...spot, w: 24, h: 14 }, comp.door, comp.windows)) {
+      add({ x: ox + spot.x, y: oy + spot.y, text: pennantWord(town, building.id) });
+    }
+    // A second flag on the gym roof, clear of the kit windows (those start lower).
+    if (building.id === "gym") {
+      add({ x: ox + 40, y: oy + 36, text: town === "lakeport" ? "LP" : "GYM" });
+    }
+  }
+
+  const marks = world?.landmarks || [];
+  const mark = (id) => marks.find((item) => item.id === id);
+
+  if (town === "brick-city") {
+    add({ x: 17 * TILE + 6, y: 14 * TILE + 8, w: 20, h: 12, text: "BC" });
+    if (state?.milestones?.includes("banner")) {
+      add({ x: 27 * TILE + 4, y: 12 * TILE + 8, w: 20, h: 12, text: "5K" });
+    }
+  }
+
+  if (town === "ridgeview") {
+    const church = mark("church");
+    if (church) add({ x: church.tx * TILE + 8, y: church.ty * TILE + 48, text: "RV" });
+    const arch = mark("race-arch");
+    if (arch) add({ x: arch.tx * TILE + 6, y: arch.ty * TILE + 16, w: 22, h: 12, text: "GO" });
+    const post = mark("trail-post-b");
+    if (post) add({ x: post.tx * TILE + 4, y: post.ty * TILE + 4, w: 20, h: 12, text: "TRL" });
+  }
+
+  if (town === "lakeport") {
+    for (const flag of LAKEPORT_DRESSING.pennants) {
+      add({
+        x: flag.tx * TILE + 2,
+        y: flag.ty * TILE + 6,
+        w: 24,
+        h: 12,
+        text: String(flag.text || "").slice(0, 3),
+      });
+    }
+    const gantry = mark("finish-gantry");
+    if (gantry) {
+      add({ x: gantry.tx * TILE + 4, y: gantry.ty * TILE + 8, w: 22, h: 12, text: "FIN" });
+      add({ x: gantry.tx * TILE + gantry.w * TILE - 28, y: gantry.ty * TILE + 8, w: 22, h: 12, text: "LP" });
+    }
+    const stands = mark("track-stands");
+    if (stands) add({ x: stands.tx * TILE + 10, y: stands.ty * TILE + 12, text: "BAY" });
+    const hall = mark("state-hall");
+    if (hall) add({ x: hall.tx * TILE + 8, y: hall.ty * TILE + 24, text: "LP" });
+  }
+
+  if (town === "flatland") {
+    const capitol = mark("capitol");
+    if (capitol) add({ x: capitol.tx * TILE + 18, y: capitol.ty * TILE + 44, text: "DOM" });
+    const bridge = mark("bridge-west");
+    if (bridge) add({ x: bridge.tx * TILE + 8, y: bridge.ty * TILE + 20, w: 20, h: 12, text: "BAT" });
+    const chute = FLATLAND_DRESSING.chute;
+    if (chute) add({ x: chute.tx * TILE + 6, y: chute.ty * TILE + 8, w: 18, h: 12, text: "GO" });
+  }
+
+  return anchors;
+}
+
+/** Cafe bulbs and Flatland's patio string. Skips any bulb that landed on asphalt. */
+export function ambientStringLights(world) {
+  const lights = [];
+  const ground = world?.ground || [];
+  const push = (x, y) => {
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    if (ground[ty]?.[tx] === "r") return;
+    lights.push({ x, y });
+  };
+  for (const building of world?.buildings || []) {
+    if (building.id !== "cafe") continue;
+    const ox = building.x * TILE;
+    const oy = building.y * TILE;
+    if (building.face === "flatland") {
+      for (let i = 0; i < 5; i += 1) push(ox + 26 + i * 28, oy + TILE + 20);
+    } else {
+      for (let i = 0; i < 4; i += 1) push(ox + 42 + i * 16, oy + 48);
+    }
+  }
+  if (world?.id === "flatland") {
+    for (const bulb of FLATLAND_DRESSING.lights) {
+      push(bulb.tx * TILE + 14, bulb.ty * TILE + 4);
+    }
+  }
+  return lights;
 }
 
 /**
@@ -2606,6 +2815,18 @@ function drawChurch(ctx, x, y, w, h) {
   ink(ctx, x + w / 2 - 2, y - 4, 4, 6, theme.accentBlack);
   windowPane(ctx, x + w / 2 - 10, y + 52, 20, 28);
   doorPanel(ctx, x + w / 2 - 10, y + h - 28, 20, 24, theme.chaletWood || "#3e2a18");
+  // Depth uses the same door box the panels just painted. A slit in the
+  // steeple is ornament, not a second entrance.
+  paintBuildingDepth(ctx, x, y, {
+    tilesW: Math.max(1, Math.round(w / TILE)),
+    tilesH: Math.max(1, Math.round(h / TILE)),
+    facing: "south",
+    roof: { x: 4, y: 28, w: Math.max(8, w - 8), h: 18 },
+    wall: { x: 8, y: 42, w: Math.max(8, w - 16), h: Math.max(8, bodyH) },
+    door: { x: Math.round(w / 2 - 10), y: h - 28, w: 20, h: 24 },
+  }, "wood");
+  ink(ctx, x + Math.round(w / 2) - 2, y + 16, 4, 8, theme.accentWhite || "#f7f7f7");
+  ink(ctx, x + Math.round(w / 2) - 1, y + 18, 2, 4, theme.accentTeal || "#2f6f6a");
 }
 
 /** Race start/finish arch over the plaza. Original text only. */
@@ -2615,6 +2836,9 @@ function drawRaceArch(ctx, x, y, w, h) {
   ink(ctx, x + w - 10, y + 8, 6, h - 8, theme.chaletWood || "#3e2a18");
   box(ctx, x + 2, y, w - 4, 16, theme.accentTeal, theme.accentWhite, theme.accentBlack);
   paintOutlinedText(ctx, "RIDGE", x + Math.max(4, w / 2 - 18), y + 4, "#1c140f", 1);
+  // A small chevron on the beam. The cloth pennant hangs under it.
+  ink(ctx, x + 10, y + 6, 5, 2, theme.accentWhite || "#f7f7f7");
+  ink(ctx, x + 16, y + 6, 5, 2, theme.accentTeal || "#2f6f6a");
 }
 
 function drawTrailPost(ctx, x, y) {

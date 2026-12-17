@@ -19,11 +19,15 @@
  * a second. The parent asks for the position when you talk to someone,
  * travel, or save.
  *
- * Draw order, back to front: map, pond shimmer, foot shadows, dust,
- * runners, then a full-screen time-of-day grade, then (dusk and night
- * only) the window and streetlamp glows. The glows are last so the dark
- * grade does not paint over the lamps. Win confetti is a screen-space
- * layer on top of that, and it does not take clicks.
+ * Draw order, back to front: map, pond shimmer, felt-pennant tips,
+ * foot shadows, dust, runners, then a full-screen time-of-day grade,
+ * then (dusk and night only) the window and streetlamp glows. The glows
+ * are last so the dark wash does not paint over the lamps. Win confetti
+ * is a screen-space layer on top of that, and it does not take clicks.
+ *
+ * Water glints, pennant tips, and string-light bulbs move on a two-frame
+ * loop from artPolish.js. Every coordinate is an integer. If the browser
+ * asks for reduced motion, the loop stays on frame 0.
  *
  * A small "A" floats over your head only while your feet are on a gold
  * mat. The mat list is activationTiles(), the same squares the map paints.
@@ -32,7 +36,8 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { RUNNER_FRAMES, RUNNER_H, RUNNER_W, makeRunnerSheet, renderWorld, runnerLook } from "@/game/art";
+import { RUNNER_FRAMES, RUNNER_H, RUNNER_W, ambientStringLights, feltPennantAnchors, makeRunnerSheet, npcLook, renderWorld, runnerLook } from "@/game/art";
+import { feltPennantFly, hexColor, waterGlints } from "@/game/artPolish";
 import { CONFETTI_MS, pieceCount, spawnPieces, stepPieces } from "@/game/confetti";
 import {
   TILE,
@@ -92,13 +97,14 @@ function poseBase(facing) {
 }
 
 function shimmerSpots(ground) {
+  // One glint every fourth water tile. A full lake of two dots per tile
+  // was more paint than a phone needs, and cobble ("n") is not water.
   const spots = [];
   for (let y = 0; y < ground.length; y += 1) {
     for (let x = 0; x < ground[y].length; x += 1) {
-      const code = ground[y][x];
-      if (code !== "w" && code !== "n") continue;
-      spots.push({ x: x * TILE + 10, y: y * TILE + 12, phase: (x * 2 + y) % 7 });
-      spots.push({ x: x * TILE + 22, y: y * TILE + 22, phase: (x + y * 3) % 5 });
+      if (ground[y][x] !== "w") continue;
+      if ((x + y * 2) % 4 !== 0) continue;
+      spots.push({ x: x * TILE, y: y * TILE, phase: (x + y) % 3 });
     }
   }
   return spots;
@@ -238,7 +244,8 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         const look = typeof palette === "string"
           ? palette
           : `${palette?.cap}|${palette?.shirt}|${palette?.shorts}|${palette?.stripe}|${palette?.carry || ""}|${palette?.carryKind || ""}`;
-        const key = `${look}:${gender}`;
+        const styleKey = palette?.npcStyle ? `${palette.npcStyle.hat}|${palette.npcStyle.gear}` : "";
+        const key = `${look}:${gender}:${styleKey}`;
         if (!sheetCache.has(key)) {
           const base = PIXI.Texture.from(makeRunnerSheet(palette, gender));
           base.source.scaleMode = "nearest";
@@ -297,6 +304,8 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
       const puffs = [];
       const npcFeet = [];
       let sparkles = [];
+      let pennants = [];
+      let stringLights = [];
       const npcSprites = [];
       let confettiBits = [];
       let confettiUntil = 0;
@@ -332,7 +341,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
           const sprite = new PIXI.Sprite({ roundPixels: true });
           // Skip sprites that are off the phone screen. Lakeport has more people.
           sprite.cullable = true;
-          placeActor(sprite, npc.tx, npc.ty, npc.facing, npc.palette, npc.gender);
+          placeActor(sprite, npc.tx, npc.ty, npc.facing, npcLook(npc), npc.gender);
           actors.addChild(sprite);
           npcSprites.push(sprite);
           npcFeet.push({ x: sprite.x, y: sprite.y });
@@ -357,6 +366,8 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
             return texture;
           });
           lights = glowAnchors(worldRef.current?.buildings);
+          pennants = feltPennantAnchors(worldRef.current, game);
+          stringLights = ambientStringLights(worldRef.current);
         }
         const frameIndex = mapFrames[frame] ? frame : 0;
         if (mapFrames[frameIndex]) mapSprite.texture = mapFrames[frameIndex];
@@ -492,14 +503,24 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         }
 
         shimmer.clear();
-        const wave = fxMs / 1000;
-        for (const spot of sparkles) {
-          const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(wave * 4 + spot.phase));
-          const bob = Math.round(Math.sin(wave * 3 + spot.phase));
-          shimmer.beginPath();
-          shimmer.rect(spot.x, spot.y + bob, 2, 1).fill({ color: 0xf4fbff, alpha: 0.25 + twinkle * 0.45 });
-          shimmer.beginPath();
-          shimmer.rect(spot.x + 1, spot.y + bob - 1, 1, 1).fill({ color: 0xffffff, alpha: twinkle * 0.7 });
+        // Frame 0 is the still picture. Reduced motion never leaves it.
+        // Everyone else flips every 680ms, on whole pixels.
+        const breeze = reduceMotion ? 0 : waterFrame;
+        if (!reduceMotion) {
+          for (const spot of sparkles) {
+            const glint = waterGlints(breeze)[spot.phase] || waterGlints(breeze)[0];
+            shimmer.beginPath();
+            shimmer.rect(spot.x + glint.x, spot.y + glint.y, glint.w, glint.h).fill({
+              color: hexColor(glint.color),
+              alpha: 0.85,
+            });
+          }
+        }
+        for (const pen of pennants) {
+          for (const rect of feltPennantFly(pen.x, pen.y, { ...pen, frame: breeze, reduced: reduceMotion })) {
+            shimmer.beginPath();
+            shimmer.rect(rect.x, rect.y, rect.w, rect.h).fill({ color: hexColor(rect.color) });
+          }
         }
 
         const cssW = host.clientWidth || 320;
@@ -532,7 +553,7 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
         glows.clear();
         glowLayer.visible = mood.glow;
         if (mood.glow) {
-          const pulse = 0.85 + 0.15 * Math.sin(fxMs / 340);
+          const pulse = reduceMotion ? 1 : 0.85 + 0.15 * Math.sin(fxMs / 340);
           const strength = mood.strength * pulse;
           const paintGlow = (x, y, radius) => {
             glows.beginPath();
@@ -542,7 +563,28 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
             glows.beginPath();
             glows.circle(x, y, Math.max(2, radius * 0.22)).fill({ color: 0xfff3c4, alpha: 0.5 * strength });
           };
-          for (const pane of lights.windows) paintGlow(pane.x, pane.y, pane.r);
+          for (const pane of lights.windows) {
+            paintGlow(pane.x, pane.y, pane.r);
+            // A 2px warm core on the same window center the glow uses.
+            if (!reduceMotion) {
+              const hot = breeze === 1;
+              glows.beginPath();
+              glows.rect(Math.round(pane.x) - 1, Math.round(pane.y) - 1, 2, 2).fill({
+                color: hot ? 0xfff6d0 : 0xffb45a,
+                alpha: hot ? 0.7 : 0.4,
+              });
+            }
+          }
+          if (!reduceMotion) {
+            const hot = breeze === 1;
+            for (const bulb of stringLights) {
+              glows.beginPath();
+              glows.rect(bulb.x, bulb.y, 2, 2).fill({
+                color: hot ? 0xfff6d0 : 0xffb45a,
+                alpha: hot ? 0.9 : 0.45,
+              });
+            }
+          }
           for (const lantern of lights.lanterns) paintGlow(lantern.x, lantern.y, lantern.r);
           for (const lamp of lights.lamps) {
             paintGlow(lamp.x, lamp.y, lamp.r);
@@ -551,10 +593,12 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
           }
         }
 
-        waterMs += ticker.deltaMS;
-        if (waterMs > 680) {
-          waterMs = 0;
-          waterFrame = waterFrame ? 0 : 1;
+        if (!reduceMotion) {
+          waterMs += ticker.deltaMS;
+          if (waterMs > 680) {
+            waterMs = 0;
+            waterFrame = waterFrame ? 0 : 1;
+          }
         }
 
         // A new win id starts a 30 second shower. The ticker keeps

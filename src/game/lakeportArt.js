@@ -10,6 +10,11 @@
  * The oval's extra paint (lanes, brick wall, stands) sits around the
  * shared TRACK_ROWS stamp. That oval is the game's lane. The real place
  * it is based on is named in docs/NOTES.md.
+ *
+ * Felt pennants are not drawn here. art.js places them from one list
+ * (walls, the finish gantry, the stands) and Overworld sways the tip.
+ * This file still paints the stone shell, the dome ribs, and the gantry
+ * bar those flags hang from.
  */
 
 import { TILE } from "@/game/maps/shared";
@@ -75,17 +80,7 @@ function stoopSteps(ctx, x, y, w, theme) {
   ink(ctx, x, y + 7, w, 3, theme.cream);
 }
 
-function pennant(ctx, x, y, text, fill, theme) {
-  const w = Math.max(28, text.length * 5 + 10);
-  const h = 16;
-  ink(ctx, x, y, w, 2, theme.feltGold || theme.brass);
-  ink(ctx, x, y + 2, w, h - 4, fill);
-  ink(ctx, x + 4, y + h - 4, w - 8, 2, fill);
-  ink(ctx, x + 8, y + h - 2, w - 16, 2, fill);
-  paintText(ctx, text, x + 4, y + 4, theme.feltCream || theme.cream, 1);
-}
-
-function facade(ctx, ox, oy, comp, theme, name) {
+function facade(ctx, ox, oy, comp, theme) {
   const wall = comp.wall || { x: 20, y: 40, w: 80, h: 40 };
   courses(
     ctx,
@@ -101,8 +96,9 @@ function facade(ctx, ox, oy, comp, theme, name) {
   if (comp.roof) {
     ink(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, comp.roof.h, theme.navy);
     ink(ctx, ox + comp.roof.x, oy + comp.roof.y, comp.roof.w, 3, theme.brass);
+    // Cornice lip under the brass line. The felt flag is a separate pass.
+    ink(ctx, ox + comp.roof.x + 2, oy + comp.roof.y + comp.roof.h - 2, comp.roof.w - 4, 1, theme.feltCream || theme.cream);
   }
-  if (name) pennant(ctx, ox + 8, oy + 4, name, theme.pennantNavy, theme);
 }
 
 /**
@@ -118,8 +114,7 @@ export function drawLakeportBuilding(ctx, building, theme) {
     drawBrassStoop(ctx, ox, oy, comp, theme);
     return;
   }
-  const names = { home: "INN", grocery: "MART", gym: "GYM", clinic: "PT", cafe: "INK" };
-  facade(ctx, ox, oy, comp, theme, names[building.id]);
+  facade(ctx, ox, oy, comp, theme);
   (comp.windows || []).forEach((pane, index) => {
     bay(ctx, ox + pane.x - 2, oy + pane.y - 2, pane.w + 4, pane.h + 6, theme);
     if (index === 0 && building.id === "home") {
@@ -135,9 +130,11 @@ export function drawLakeportBuilding(ctx, building, theme) {
   if (building.id === "cafe") {
     ink(ctx, ox + 24, oy + 70, 70, 28, "#2A1C14");
     ink(ctx, ox + 30, oy + 76, 24, 16, "#F4E9D7");
-  }
-  if (building.id === "gym") {
-    pennant(ctx, ox + 40, oy + 36, "LP", theme.cardinal, theme);
+    // Same bulb spacing as Brick City's cafe, so the night shimmer matches.
+    ink(ctx, ox + 36, oy + 44, 68, 1, theme.navy);
+    for (let i = 0; i < 4; i += 1) {
+      ink(ctx, ox + 40 + i * 16, oy + 46, 4, 4, i % 2 ? theme.feltCream || theme.cream : theme.brass);
+    }
   }
 }
 
@@ -176,6 +173,11 @@ function drawDome(ctx, x, y, w, h, theme) {
   ink(ctx, x + w / 2 - 12, y + 4, 24, 12, theme.brass);
   ink(ctx, x + w / 2 - 6, y, 12, 8, theme.feltGold || theme.brass);
   ink(ctx, x + w / 2 - 2, y - 4, 4, 6, theme.cream);
+  // Ribs on the drum so the dome is not one flat oval.
+  ink(ctx, x + w / 2 - 18, y + 14, 2, 14, theme.brownstoneLit);
+  ink(ctx, x + w / 2 - 1, y + 12, 2, 16, theme.brass);
+  ink(ctx, x + w / 2 + 16, y + 14, 2, 14, theme.brownstoneLit);
+  ink(ctx, x + 10, y + h - 8, w - 20, 3, theme.brownstoneShade);
 }
 
 function drawHall(ctx, x, y, w, h, theme) {
@@ -185,7 +187,7 @@ function drawHall(ctx, x, y, w, h, theme) {
   ink(ctx, x + 10, y + 28, 14, 18, "#1A2744");
   ink(ctx, x + w - 24, y + 28, 14, 18, "#1A2744");
   ink(ctx, x + 12, y + 30, 10, 8, "#F4E9D7");
-  pennant(ctx, x + 8, y + h - 18, "LP", theme.cardinal, theme);
+  ink(ctx, x + 8, y + h - 6, w - 16, 2, theme.brass);
 }
 
 function drawLibrary(ctx, x, y, w, h, theme) {
@@ -207,6 +209,9 @@ function drawGantry(ctx, x, y, w, h, theme) {
   ink(ctx, x + w - 6, y, 4, h + 18, theme.navy);
   ink(ctx, x, y, w, 8, theme.cardinal);
   ink(ctx, x, y + 8, w, 3, theme.feltGold || theme.brass);
+  // Stitch ticks on the bar. The felt flags hang from art.js, not from the road.
+  ink(ctx, x + 8, y + 2, 1, 4, theme.cream);
+  ink(ctx, x + w - 10, y + 2, 1, 4, theme.cream);
   paintText(ctx, "MILE", x + 6, y + 1, theme.cream, 1);
 }
 
@@ -215,7 +220,7 @@ function drawBleachers(ctx, x, y, w, h, theme) {
   for (let row = 2; row < h - 2; row += 4) {
     ink(ctx, x + 2, y + row, w - 4, 3, row % 8 === 2 ? theme.cardinal : theme.navy);
   }
-  pennant(ctx, x + 4, y - 10, "BAY", theme.pennantNavy, theme);
+  ink(ctx, x + 4, y + 2, w - 8, 2, theme.feltGold || theme.brass);
 }
 
 function drawBoathouse(ctx, x, y, w, h, theme) {
@@ -263,7 +268,7 @@ function drawStands(ctx, x, y, w, h, theme) {
     ink(ctx, x + 3, y + row, w - 6, 4, row % 12 === 4 ? theme.cardinal : theme.cream);
   }
   ink(ctx, x, y, w, 3, theme.brass);
-  pennant(ctx, x + 8, y + 8, "LP", theme.pennantNavy, theme);
+  ink(ctx, x + 6, y + 8, 10, 2, theme.cream);
 }
 
 /** Landmark ids this file knows. False lets art.js try the shared drawers. */
@@ -352,9 +357,10 @@ export function drawLakeportScenery(ctx, theme) {
     ink(ctx, x - 4, y, 12, 6, theme.brass);
     ink(ctx, x - 2, y + 2, 8, 3, theme.feltCream || theme.cream);
   }
-  for (const flag of dress.pennants) {
-    pennant(ctx, flag.tx * TILE + 4, flag.ty * TILE, flag.text, flag.fill, theme);
-  }
+  // Felt pennants are not drawn in this coat. art.js paints them from
+  // LAKEPORT_DRESSING.pennants and skips any cloth that would touch an
+  // "r" tile. The Banner Street finish stripe used to live here, on the
+  // gray road, so it stays gone.
 }
 
 /**
