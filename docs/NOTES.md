@@ -1404,3 +1404,52 @@ Version stays **`brick-city-save-v1`**. Flatland's streets moved, so a saved pix
 6. The phone keeps one map texture when the town is bigger than 72 by 66 (`mapFrameCount`). NPCs already set `cullable`, so people off screen are not drawn. Both sides of this grid stay under 4096 pixels.
 
 Read `src/game/maps/layouts/flatlandLayout.js` next to this section if you want to move a street. Change a number, then run the Flatland test. The test is the picture's proof.
+
+## Art style polish
+
+The towns already had their own colors. This pass adds depth, a little motion, and small felt flags. The door boxes did not move. `buildingKit.js` is still the door and window list for Brick City, Ridgeview, and Lakeport. Flatland still uses `flatlandOpenings` and `landmarkOpenings`. Saves stay on `brick-city-save-v1`.
+
+### Shadows, sills, and edges
+
+`src/game/artPolish.js` measures the extra pixels. The painters only fill those rectangles.
+
+- An eave shadow is a short dark band directly under the roof, and another under an awning. That is what makes a roof feel like it sticks out.
+- A cornice is a light line on the roof, the highlight along the trim.
+- A door gets a dark jamb just outside the opening, and a stone or wood threshold on the door's own street edge. South doors use the bottom of the door. North doors use the top. The step shares the door's width, so it does not stick out onto the street.
+- A south band and an east band sit on the footprint, with a gap where the door is, so the shadow does not cut the doorway.
+- Water tiles grow a bank and a foam trim where they meet land. The foam is on the water tile. Grass next to dirt (`d`) gets a soft edge. A sidewalk gets a shade only where it meets lawn, not where it meets a road.
+
+`groundEdgeBands` returns nothing for `"r"`, for `"x"`, and for the track letter `"k"`. `paintAsphaltTile` is unchanged. The plain-gray road test still walks every asphalt tile and still rejects the old zebra whites.
+
+### Motion
+
+Small towns already keep two map pictures so the pond can blink. Lakeport and Flatland keep one picture, because a second copy is large. The moving parts that have to work in every town are drawn on top, in `Overworld.js`:
+
+- Sun glints on every fourth water tile. The coordinates come from `waterGlints`. They are whole pixels inside the 32×32 tile.
+- The tip of each felt pennant, and its tassels, shift one pixel on frame 1. The hoist (the bound edge with the stitch) stays put. That is the breeze.
+- At dusk and night, a 2×2 warm pixel sits on each window center from `glowAnchors`, and on the cafe string bulbs. The window list is the same rectangles the glass was painted with.
+
+`ambientFrame` and `swayOffset` return 0 when the browser says `prefers-reduced-motion: reduce`. The water picture stays on frame 0. The pennant tip does not travel. The win confetti was already quiet in that case.
+
+### Felt pennants
+
+A pennant is a triangle of wool: a stitched spine, a trim border, a two-step chevron, tie strings, and tassels. The words are at most three letters (`GYM`, `BAY`, `OAK`). There is no copied mark and no real brand name. Colors are per town: brick and cream, alpine green and gold, black and sunset, navy and burgundy.
+
+They hang on the kit walls (clear of the door and the windows), on Flatland's upper-right shell, on the Ridgeview church and race arch, on Lakeport's sidewalk row and finish gantry, and on the Flatland dome. `pennantHitsAsphalt` drops any flag whose cloth, including the one-pixel breeze, would touch an `"r"` tile. One Lakeport flag used to sit on the Elm cross street. It now hangs on the sidewalk just west of that corner.
+
+The body is painted into the map texture. The fly is painted every frame by the overworld, so a big town can sway a flag without a second full-town picture.
+
+### NPC silhouettes
+
+Townspeople use the same runner sheet as you do. `npcLook` copies their palette and adds `npcStyle` from their id. The same id always gets the same hat and the same extra:
+
+| Hat | What changes |
+|---|---|
+| cap | The original cap. No extra pixels. |
+| beanie | The cap letters become hair, with a trim cuff. |
+| headband | Hair, plus one stripe of the shirt-stripe color. |
+| visor | The light panel on the cap becomes the cap color. |
+
+Gear is a pack (seen from the back and the side), a race bib on the chest, or a jacket that turns the outer shirt pixels into trim. Each new shape keeps the dark `o` outline. Your own runner does not get a random style. Sponsor colors and the equipped hat still go through `runnerLook`.
+
+`src/game/artPolish.test.js` checks the flush threshold, the empty asphalt edge list, the one-pixel pennant sway, and that every built town's flags miss `"r"`.

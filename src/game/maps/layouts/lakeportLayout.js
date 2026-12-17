@@ -303,7 +303,9 @@ export const LAKEPORT_DRESSING = {
     { tx: 14, ty: 45, text: "BAY", fill: "#0A2240" },
     { tx: 28, ty: 45, text: "MILE", fill: "#922C48" },
     { tx: 42, ty: 45, text: "LP", fill: "#0A1E32" },
-    { tx: 56, ty: 45, text: "BAY", fill: "#0A2240" },
+    // Elm's cross street is asphalt at x 56. The flag hangs on the
+    // sidewalk just west of that corner, not on the gray road.
+    { tx: 54, ty: 45, text: "BAY", fill: "#0A2240" },
     { tx: 70, ty: 45, text: "MILE", fill: "#922C48" },
   ],
   // Banner Street asphalt. Painted after the gray road, not a ground letter,
