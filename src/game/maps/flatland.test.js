@@ -22,7 +22,7 @@ import {
   TILE,
 } from "@/game/town";
 import { buildFlatlandWorld, flatlandHomeSpawn } from "@/game/maps/flatland";
-import { networkProblems, sidewalkStubs } from "@/game/maps/layoutEngine";
+import { destinationKeys, networkProblems, sidewalkStubs } from "@/game/maps/layoutEngine";
 import {
   FLATLAND_COLS,
   FLATLAND_LANDMARKS,
@@ -59,18 +59,6 @@ const EVENT_IDS = [
   "spring",
   "bats",
 ];
-
-function destinationKeys(world) {
-  const keys = new Set();
-  for (const place of world.places) keys.add(`${place.tx},${place.ty}`);
-  for (const building of world.buildings) keys.add(`${building.door.x},${building.door.y}`);
-  if (world.activityBoard) {
-    keys.add(`${world.activityBoard.mat.tx},${world.activityBoard.mat.ty}`);
-    keys.add(`${world.activityBoard.kiosk.tx},${world.activityBoard.kiosk.ty}`);
-  }
-  for (const sign of world.signs || []) keys.add(`${sign.tx},${sign.ty}`);
-  return keys;
-}
 
 describe("Flatland map", () => {
   const state = createNewGame({ name: "Ada", gender: "female" });

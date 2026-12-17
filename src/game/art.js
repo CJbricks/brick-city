@@ -2296,6 +2296,18 @@ function drawAreaFences(ctx, scene) {
 }
 
 /**
+ * Paint that sits on top of the ground for one town: lamps, banners,
+ * string lights. Brick City and Ridgeview have none of this layer.
+ * Keep it off asphalt. paintAsphaltTile already drew the gray slab,
+ * and a second coat (crosswalk bars, a finish stripe) used to hide
+ * from the road test because the ground letter was still "r".
+ */
+export function paintTownDressing(ctx, worldId, theme) {
+  if (worldId === "lakeport") drawLakeportScenery(ctx, theme);
+  if (worldId === "flatland") drawFlatlandScenery(ctx, theme);
+}
+
+/**
  * The whole town, painted once. Overworld turns this into a Pixi texture.
  * Water has two frames so the pond and the fountain can blink without
  * redrawing the buildings. Streetlamps are drawn here too; their glow is
@@ -2363,8 +2375,10 @@ export function renderWorld(state, waterFrame = 0) {
     drawParkAndTrackSigns(ctx, scene);
   } else {
     drawLandmarksFrom(ctx, world.landmarks || []);
-    if (world.id === "lakeport") drawLakeportScenery(ctx, activeTheme);
-    if (world.id === "flatland") drawFlatlandScenery(ctx, activeTheme);
+    // Lamps and banners. Road paint does not belong here. The layout
+    // test calls this same function and rejects any color on an "r" tile
+    // that is not the gray slab. See "Plain gray roads".
+    paintTownDressing(ctx, world.id, activeTheme);
     drawDepotAt(ctx, world);
     if (world.activityBoard) drawActivityBoardAt(ctx, world.activityBoard);
     // No far-north peak scraps. Those were three stacked gray rectangles

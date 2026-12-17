@@ -3,7 +3,10 @@
  * Each built town has a unique walkable layout: doors/NPCs/warps reachable
  * from the spawn, no asphalt cut by sidewalk, no sidewalk stubs into grass,
  * and a closed track oval (not a chopped rectangle). Also: roads stay
- * plain gray asphalt — no crosswalk / zebra / hash paint stamped on "r".
+ * plain gray asphalt — no crosswalk / zebra / hash paint on "r", including
+ * a second coat drawn after the slab (the old Flatland bars). Roads also
+ * must not dead-end in the grass. A street that reaches the tree border
+ * is a town exit and is allowed.
  * Ridgeview's trailhead must stay obvious: TRAILS sign, park rails with a
  * dirt-spine gate, and an NPC beside the park activation mat. The track
  * booth needs the same kind of marker without rails: a TRACK board and
@@ -23,12 +26,15 @@ import {
   unreachableTiles,
 } from "@/game/town";
 import {
+  destinationKeys,
   matDoorOk,
+  networkProblems,
   roadInterruptions,
   sidewalkStubs,
 } from "@/game/maps/layoutEngine";
 import { TRACK_ROWS } from "@/game/maps/shared";
-import { paintAsphaltTile, ROAD_MARKING_COLORS, sceneryLayoutForWorld, tilesTouchedBy } from "@/game/art";
+import { paintAsphaltTile, paintTownDressing, ROAD_MARKING_COLORS, sceneryLayoutForWorld, tilesTouchedBy } from "@/game/art";
+import { themeFor } from "@/game/townThemes";
 import {
   RIDGEVIEW_LANDMARKS,
   RIDGEVIEW_PARK_ENTRANCE,
@@ -99,6 +105,15 @@ describe("per-town layouts", () => {
     it(`does not cut ${map.info.name} asphalt with a sidewalk seam`, () => {
       const world = map.build(createNewGame({ name: "Ada", gender: "female" }));
       expect(roadInterruptions(world.ground), world.id).toEqual([]);
+    });
+
+    it(`keeps ${map.info.name} roads from dead-ending in the grass`, () => {
+      const world = map.build(createNewGame({ name: "Ada", gender: "female" }));
+      // Trail dirt ("x") may end on purpose. This is the asphalt check.
+      // Map-edge exits are already dropped inside networkProblems.
+      const problems = networkProblems(world.ground, destinationKeys(world))
+        .filter((problem) => problem.code === "r");
+      expect(problems, JSON.stringify(problems.slice(0, 12))).toEqual([]);
     });
 
     it(`keeps ${map.info.name} sidewalks attached to mats or streets (no grass stubs)`, () => {
@@ -180,10 +195,11 @@ describe("per-town layouts", () => {
 
   it("stamps no crosswalk or hash markings on asphalt in any town", () => {
     // Layouts only use the letter "r" for asphalt — there is no separate
-    // crosswalk ground code. Paint must also stay plain: no old zebra /
-    // lane-dash whites (#f7f4ea, #f4f1e4) on sidewalk joins or crossings.
+    // crosswalk ground code. The slab itself may only use these grays
+    // (fill, speck, curb). A new white, limestone bar, or cream stripe
+    // inside paintAsphaltTile fails here, not just the two old whites.
     expect(ROAD_MARKING_COLORS).toEqual([]);
-    const bannedWhites = ["#f7f4ea", "#f4f1e4"];
+    const asphaltGray = new Set(["#7d858e", "#9aa3ac", "#5c646c", "#4a515a", "#c5ccd4", "#9aa3ab"]);
     const state = createNewGame({ name: "Ada", gender: "female" });
     for (const map of cityMaps()) {
       const world = map.build(state);
@@ -197,15 +213,47 @@ describe("per-town layouts", () => {
           const ctx = {
             fillStyle: "",
             fillRect() {
-              colors.push(this.fillStyle);
+              colors.push(String(this.fillStyle).toLowerCase());
             },
           };
           paintAsphaltTile(ctx, 0, 0, tx, ty, world.ground);
-          for (const white of bannedWhites) {
-            expect(colors.includes(white), `${world.id} marking at ${tx},${ty}`).toBe(false);
+          for (const color of colors) {
+            expect(asphaltGray.has(color), `${world.id} marking ${color} at ${tx},${ty}`).toBe(true);
           }
         }
       }
+      // Second coat: lamps, banners, and bats drawn after the slab.
+      // The old Flatland crosswalk (24×3 limestone bars) and the Lakeport
+      // finish stripe (32×8 and 32×4) lived here, on tiles whose letter
+      // was still "r", so the slab check missed them. A marking is a
+      // stripe at least half a tile long and only a few pixels thick.
+      // A bat on the bridge is a small shape, not a stripe.
+      const rects = [];
+      const dress = {
+        fillStyle: "",
+        fillRect(x, y, w, h) {
+          rects.push({ x, y, w, h, color: String(this.fillStyle).toLowerCase() });
+        },
+      };
+      paintTownDressing(dress, world.id, themeFor(world.id));
+      const marks = [];
+      for (const rect of rects) {
+        if (!rect.color || asphaltGray.has(rect.color)) continue;
+        const across = rect.w >= 16 && rect.h > 0 && rect.h <= 8;
+        const down = rect.h >= 16 && rect.w > 0 && rect.w <= 8;
+        if (!across && !down) continue;
+        const x0 = Math.floor(rect.x / TILE);
+        const y0 = Math.floor(rect.y / TILE);
+        const x1 = Math.floor((rect.x + Math.max(rect.w, 1) - 1) / TILE);
+        const y1 = Math.floor((rect.y + Math.max(rect.h, 1) - 1) / TILE);
+        for (let ty = y0; ty <= y1; ty += 1) {
+          for (let tx = x0; tx <= x1; tx += 1) {
+            if (world.ground[ty]?.[tx] !== "r") continue;
+            marks.push({ tx, ty, color: rect.color, w: rect.w, h: rect.h });
+          }
+        }
+      }
+      expect(marks, `${world.id} paint on asphalt`).toEqual([]);
     }
   });
 
