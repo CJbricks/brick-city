@@ -15,6 +15,8 @@ npm run dev
 
 `npm run dev` starts Next.js with webpack (`next dev --webpack`). Open the URL it prints. Webpack is on purpose: Chakra UI uses Emotion, and Turbopack can put those style tags in a different order on the server than in the browser. That shows up as a hydration error. Webpack keeps the order stable.
 
+The app is on Next.js **16.5.2**. `package.json` asks for `next` and `eslint-config-next` at `^16.5.2`, and the lockfile installs 16.5.2. `npm run build` still passes `--webpack`. That version bump does not change the save. The key stays `brick-city-save-v1`.
+
 Other commands:
 
 ```bash
@@ -1207,11 +1209,15 @@ Each built town owns its own street plan. Ridgeview and Flatland no longer call 
 
 ### Plain gray roads
 
-CJ's call after the unique-layout redesign: **every town's streets are plain gray asphalt.** Layout data stamps only the walkable letter `r` (never a separate crosswalk / zebra / hash tile). `paintAsphaltTile` in `art.js` draws the gray slab, a little texture, and curbs — and stops there. White zebra bands and lane dashes used to fire from a neighbor heuristic; once sidewalks sat beside roads in every town, that paint covered whole intersections and long street runs. Sidewalks (`s`), the red track (`k`), and dirt trails stay as they were. Collision, warps, and door mats did not change. Saves stay on `brick-city-save-v1`.
+CJ's call after the unique-layout redesign (and again on Dec 2, PR #33): **every town's streets are plain gray asphalt.** Layout data stamps only the walkable letter `r` (never a separate crosswalk / zebra / hash tile). `paintAsphaltTile` in `art.js` draws the gray slab, a little texture, and curbs — and stops there. White zebra bands and lane dashes used to fire from a neighbor heuristic; once sidewalks sat beside roads in every town, that paint covered whole intersections and long street runs.
+
+A second coat can still cheat that rule. Flatland used to draw limestone bars in `drawFlatlandScenery` after the slab, and Lakeport used to draw a cream-and-navy finish stripe on Banner Street. The ground letter stayed `r`, so a test that only called `paintAsphaltTile` still passed. Those lists are gone (`crosswalk()`, `FLATLAND_DRESSING.crossings`, and Lakeport's `finish` tiles). `paintTownDressing` is the only place town scenery is added on top of the ground. The layout test paints that coat into a fake canvas and fails if any non-gray rectangle touches an `r` tile, in any town. The slab itself may only use the gray fill, speck, and curb colors.
+
+Sidewalks (`s`), the red track (`k`), and dirt trails stay as they were. Collision, warps, and door mats did not change. Saves stay on `brick-city-save-v1`.
 
 **Save compatibility.** Version stays `brick-city-save-v1`. `safePlayerPosition` falls back to the active world's home mat (then nearest walkable, then town square) when a saved pixel lands in a wall after a layout move.
 
-**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint, that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat, that the track booth has a TRACK board plus an NPC beside the start mat without covering that mat or the sidewalk up to it, and that the removed rock piles, loose fence, and kiln stay gone without opening the sidewalk beside them.
+**Tests.** `src/game/maps/layouts.test.js` checks door/NPC/warp reachability, one connected walkable component, no road/sidewalk seams, no sidewalk stubs, no asphalt dead ends (`networkProblems` on every town, with map-edge exits allowed), door mats aligned with the building kit, unique Ridgeview / Flatland place coords vs Brick City, that no town stamps crosswalk/hash road paint on the slab or in the scenery coat, that Ridgeview's park entrance has a TRAILS sign, paint-only rails with a dirt-spine gate, and an NPC beside the activation mat, that the track booth has a TRACK board plus an NPC beside the start mat without covering that mat or the sidewalk up to it, and that the removed rock piles, loose fence, and kiln stay gone without opening the sidewalk beside them.
 
 ### Town park entrances
 
@@ -1319,6 +1325,24 @@ The grid is **90 by 102** tiles, north at the top. Boston, simplified, with orig
 
 Brass Street is the shopping row: Felt & Flour, Lantern Bindery, Ivory Brim, the neon `BAY` sign, and The Brass Stoop. People stand on grass beside the paths. They do not stand in the middle of a one-tile sidewalk, because that would seal the street.
 
+### Road ends
+
+An avenue has to end on a cross street, a path, or a mat. These used to stop in the grass. They do not anymore:
+
+| Old tip | What it is now |
+|---|---|
+| `(80, 12)` | Lantern stops on the dome spur at columns 78–79. Column 80 is grass. The overlook mat at `(78, 5)` is the north end of that spur. |
+| `(74, 22)` and the same kind of tip on Mall and Brass | Those avenues stop on Fern's east lane (column 69). The sidewalks stop one tile before Fern, so they still touch the road. |
+| `(84, 56)` | Banner stops on the downtown street (column 81). |
+| `(4, 72)` and `(70, 72)` | The park road runs from Birch (column 20) to that same downtown street (column 81). The oval is reached by the sidewalk from column 11, not by an asphalt tip at column 4. |
+| `(20, 96)` | Birch stops at row 93. Row 94 is the necklace path, which now reaches column 20, so the dirt is the end of the street. |
+
+West ends (column 2) and the cable-stayed bridge's north end (row 2) sit on the tree margin. Those are roads out of the map. `networkProblems` allows them. Brick City had the same kind of leftover: the lower street and the south street no longer copy the exit's column 68, the west spine stops on the lower street, the east spine stops on the south street, and the two asphalt tiles on the pond bank `(24, 24)` and `(25, 24)` are tall grass.
+
+The Banner Street finish stripe was paint on top of the gray, same cheat as Flatland's bars. It is gone. The pennant that hung on Elm (column 56, which is asphalt) moved to the Brass sidewalk at `(54, 45)`.
+
+Doors and windows did not move. Mats are still the sidewalk tile in front of the door. A saved position on a tile that turned from road into grass is still walkable, so an old `brick-city-save-v1` file loads on the same pixels. The version stays 1.
+
 Every town menu is here too: inn, grocery, gym, store, clinic, cafe, depot, park, track (5K, 10K, half, marathon, plus Lakeport's card), arboretum gate, activity board, yard, and the run club. Lakeport's own races are the Necklace 5K, Dome Hill Mile, Lantern 10K, Bay Half, Lakefront Marathon, and Banner Qualifier. The last four are the premiers. Bess Hart's bib errand is a small optional job: read the board in Arch & Ivy, then go back.
 
 ### A bigger map, and the phone
@@ -1386,9 +1410,9 @@ People stand on grass beside the paths. They do not stand in the middle of a one
 
 `flatlandOpenings` in `src/game/flatlandArt.js` is the list of door and window rectangles. The door fills the entrance tile and sits flush on the street edge, which is the tile the mat is next to. Windows share a column and a floor, skip the door tile, and stay off the roof row. Landmarks use `landmarkOpenings` the same way. `auditFlatlandFaces` fails the test if a door floats, a window overlaps the door, or a column is not plumb. Night glow in `lighting.js` reads those same rects when the building has `face: "flatland"`.
 
-Sidewalks run on both sides of the downtown streets and stop where a cross street is, so the asphalt itself is the crossing. A limestone bar is painted on top of that asphalt in `drawFlatlandScenery`. The ground letter stays `r`, which is why the plain-gray road test still passes. The hill road's sidewalk only gaps at Eighth, Fourth, and the south road, because those are the streets that actually meet it.
+Sidewalks run on both sides of the downtown streets and stop where a cross street is, so the asphalt itself is the crossing. Nothing is painted on top of that asphalt. The ground letter stays `r`. The hill road's sidewalk only gaps at Eighth, Fourth, and the south road, because those are the streets that actually meet it.
 
-`networkProblems` in `layoutEngine.js` flags a road, sidewalk, or trail tip that does not end on a destination, and a two-lane street cap that does not meet a cross street, a trail, the oval, or a destination. A sidewalk beside the street does not count as "meeting" it. Flatland's test expects an empty list.
+`networkProblems` in `layoutEngine.js` flags a road, sidewalk, or trail tip that does not end on a destination, and a two-lane street cap that does not meet a cross street, a trail, the oval, or a destination. A sidewalk beside the street does not count as "meeting" it. A cap or road tip that reaches the tree border within two tiles is a town exit (the road leaves the map) and is allowed. `destinationKeys(world)` is the shared list of mats, doors, the activity board, and the city sign. The layout test runs that check on Brick City, Ridgeview, Flatland, and Lakeport, and it only requires the asphalt letter `r` to be clean. Trail dirt may still dead-end on purpose. Flatland's own test still expects an empty list, trails and sidewalks included.
 
 ### Old saves
 
