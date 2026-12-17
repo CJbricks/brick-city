@@ -83,6 +83,23 @@ describe("Lakeport map", () => {
     expect(world.ground[56].slice(4, 70).every((cell) => cell === "r")).toBe(true);
   });
 
+  it("ends avenues on a cross street instead of in the grass", () => {
+    // Lantern still reaches the dome (column 78) and stops on the spur.
+    expect(world.ground[12][78]).toBe("r");
+    expect(world.ground[12][79]).toBe("r");
+    expect(world.ground[12][80]).not.toBe("r");
+    // Stoop, the park road, and Birch used to stop on these grass tiles.
+    expect(world.ground[22][69]).toBe("r");
+    expect(world.ground[22][74]).not.toBe("r");
+    expect(world.ground[72][20]).toBe("r");
+    expect(world.ground[72][81]).toBe("r");
+    expect(world.ground[72][4]).not.toBe("r");
+    expect(world.ground[72][82]).not.toBe("r");
+    expect(world.ground[93][20]).toBe("r");
+    expect(world.ground[94][20]).toBe("x");
+    expect(world.ground[96][20]).not.toBe("r");
+  });
+
   it("posts the full race card plus Lakeport's own events on the oval", () => {
     const here = { ...state, city: "lakeport", mapId: "lakeport" };
     const menu = menuFor("track", here);

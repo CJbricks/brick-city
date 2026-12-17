@@ -565,20 +565,15 @@ function lampPost(ctx, tx, ty, theme) {
   ink(ctx, x - 2, y + 4, 7, 3, theme.paper);
 }
 
-function crosswalk(ctx, tx, ty, theme) {
-  const x = tx * TILE;
-  const y = ty * TILE;
-  // Two limestone bars. Not a zebra, and not painted by the asphalt filler,
-  // so the plain-gray road test still sees an "r" tile.
-  ink(ctx, x + 4, y + 6, TILE - 8, 3, theme.limestoneLit);
-  ink(ctx, x + 4, y + 22, TILE - 8, 3, theme.limestone);
-}
-
-/** Lamps, crosswalk bars, string lights, bats, and the start chute. */
+/**
+ * Lamps, string lights, bats, and the start chute.
+ * Roads stay the plain gray slab from art.js. Do not paint bars on "r"
+ * tiles here. A later coat (the old limestone crosswalk) kept the ground
+ * letter "r", so the asphalt test never saw it. See "Plain gray roads".
+ */
 export function drawFlatlandScenery(ctx, theme) {
   const dress = FLATLAND_DRESSING;
   for (const lamp of dress.lamps) lampPost(ctx, lamp.tx, lamp.ty, theme);
-  for (const tile of dress.crossings) crosswalk(ctx, tile.tx, tile.ty, theme);
   for (const bulb of dress.lights) {
     const x = bulb.tx * TILE + 8;
     const y = bulb.ty * TILE + 2;

@@ -618,15 +618,22 @@ export function createGround() {
   fillRect(grid, COLS - 1, 0, 1, ROWS, "t");
 
   // Two east-west streets and two north-south streets in the original
-  // core. The upper street now continues into the east expansion.
+  // core. The upper street continues to the Ridge Road exit at x=68.
+  // That end is a place, so it is allowed to stop. The lower street
+  // used to copy x=68 and then died in the grass. It stops on the east
+  // spine (x=60–61) instead.
   hRoad(grid, 8, 2, 68);
-  hRoad(grid, 20, 2, 68);
-  // Third east-west street for the south / club district.
-  hRoad(grid, 30, 46, 68);
-  vRoad(grid, 10, 2, 27);
+  hRoad(grid, 20, 2, 61);
+  // South street starts on the clinic spine (x=48) and stops on the
+  // east spine. The old tips at x=46 and x=68 were grass.
+  hRoad(grid, 30, 48, 61);
+  // West spine meets the lower street and stops. Past y=21 it only
+  // ran into the park lawn.
+  vRoad(grid, 10, 2, 21);
   vRoad(grid, 24, 2, 27);
-  // East spine: clinic row down to the club plaza and kiln block.
-  vRoad(grid, 48, 2, 44);
+  // East spine stops on the south street (y=30–31). The tail to y=44
+  // was asphalt with no cross street.
+  vRoad(grid, 48, 2, 31);
   vRoad(grid, 60, 8, 32);
 
   // Gym mat sits just west of the west street (x 9, y 14). grid is [y][x].
@@ -694,8 +701,10 @@ export function createGround() {
   for (let x = 2; x <= 9; x += 1) pave(x, 7);
   for (let x = 12; x <= 23; x += 1) pave(x, 7);
   for (let y = 10; y <= 19; y += 1) pave(9, y);
-  for (let x = 2; x <= 9; x += 1) pave(x, 22);
-  for (let x = 12; x <= 23; x += 1) pave(x, 22);
+  // The west spine stops on the street above this row. The old gap at
+  // x=10–11 was that road. Fill it so the walk is one piece. The tree
+  // at (13, 22) still splits it; each piece also touches the street.
+  for (let x = 2; x <= 23; x += 1) pave(x, 22);
   for (let y = 10; y <= 19; y += 1) pave(26, y);
   pave(30, 7);
   // Sidewalk from the upper street down to the clinic door. The road
@@ -716,6 +725,12 @@ export function createGround() {
   // Connect clinic sidewalk east to the new spine.
   for (let x = 44; x <= 48; x += 1) pave(x, 10);
   for (let y = 10; y <= 20; y += 1) pave(47, y);
+
+  // The pond and the park path cut the plaza spine. Two asphalt tiles
+  // were left on the north bank, between the path and the water. They
+  // are bank grass now, same as the tiles beside them.
+  grid[24][24] = "h";
+  grid[24][25] = "h";
 
   return grid;
 }

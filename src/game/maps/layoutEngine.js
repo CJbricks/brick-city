@@ -22,6 +22,11 @@
  * trails stay "d"/"x"; the red track stays "k". See "Plain gray roads"
  * in docs/NOTES.md.
  *
+ * networkProblems checks every built town. A street that reaches the
+ * tree border is a town exit and is allowed. A street that stops in
+ * the lawn is not. destinationKeys is the shared "you meant to stop
+ * here" list (mats, doors, the activity board, the city sign).
+ *
  * Building / place / NPC lists live beside the layout in each town file.
  * Park / trailhead entrances (sign + paint-only fence + gate tiles) also
  * live there — see RIDGEVIEW_PARK_ENTRANCE and "Town park entrances"
@@ -199,6 +204,56 @@ export function sidewalkStubs(ground, matKeys = new Set()) {
 const PAVEMENT = new Set(["r", "x", "s", "d", "k", "i"]);
 
 /**
+ * Mats, doors, the activity board, and the city sign. A path that ends
+ * on one of these was meant to stop. The same list is used for every
+ * town so a spur cannot hide in a town that forgot to call the check.
+ */
+export function destinationKeys(world) {
+  const keys = new Set();
+  for (const place of world?.places || []) keys.add(`${place.tx},${place.ty}`);
+  for (const building of world?.buildings || []) {
+    if (building.door) keys.add(`${building.door.x},${building.door.y}`);
+  }
+  if (world?.activityBoard) {
+    keys.add(`${world.activityBoard.mat.tx},${world.activityBoard.mat.ty}`);
+    keys.add(`${world.activityBoard.kiosk.tx},${world.activityBoard.kiosk.ty}`);
+  }
+  for (const sign of world?.signs || []) keys.add(`${sign.tx},${sign.ty}`);
+  return keys;
+}
+
+/**
+ * True when two steps from (x, y) along (dx, dy) hit the tree border.
+ * Streets stop one grass tile short of those trees, so two steps is
+ * the whole margin. A road along the way means the street has not
+ * ended, and this is not the way out of town.
+ */
+function mapEdgeAhead(at, cols, rows, x, y, dx, dy) {
+  let cx = x;
+  let cy = y;
+  for (let step = 0; step < 2; step += 1) {
+    cx += dx;
+    cy += dy;
+    if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) return true;
+    if (cx === 0 || cy === 0 || cx === cols - 1 || cy === rows - 1) return true;
+    if (at(cx, cy) === "r") return false;
+  }
+  return false;
+}
+
+/**
+ * A road tip with one asphalt neighbor. The street came from that
+ * neighbor, so the way out is the opposite direction. If that way
+ * hits the tree border, the tip is a town exit.
+ */
+function roadTipLeavesTown(at, cols, rows, x, y) {
+  const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  const from = dirs.filter(([dx, dy]) => at(x + dx, y + dy) === "r");
+  const outward = from.length === 1 ? [[-from[0][0], -from[0][1]]] : dirs;
+  return outward.some(([dx, dy]) => mapEdgeAhead(at, cols, rows, x, y, dx, dy));
+}
+
+/**
  * Road, sidewalk, and trail tiles that stop without reaching a destination.
  *
  * A one-neighbor tile is a tip. Mats and doors are destinations, so a
@@ -209,7 +264,12 @@ const PAVEMENT = new Set(["r", "x", "s", "d", "k", "i"]);
  * destination. A sidewalk running beside the street does not count.
  * Every street already has one, and that would hide a spur.
  *
+ * A cap or road tip that reaches the tree border within those two steps
+ * is a town exit (Brick City's east road, Ridgeview's east spur, and the
+ * same margin on the other sides of a map). It is not a stub.
+ *
  * `destinationKeys` is a set of "x,y" strings (places, doors, mats).
+ * destinationKeys(world) builds that set.
  */
 export function networkProblems(ground, destinationKeys = new Set()) {
   const problems = [];
@@ -235,6 +295,9 @@ export function networkProblems(ground, destinationKeys = new Set()) {
         } else if (PAVEMENT.has(other)) neighbors += 1;
       }
       if (neighbors >= 2 || nearDest(x, y)) continue;
+      // Road tips aimed at the tree border are town exits. Sidewalk and
+      // trail tips still count. Trails are allowed to dead-end on purpose.
+      if (code === "r" && roadTipLeavesTown(at, cols, rows, x, y)) continue;
       problems.push({ kind: "tip", code, tx: x, ty: y });
     }
   }
@@ -284,6 +347,14 @@ export function networkProblems(ground, destinationKeys = new Set()) {
         const forwardIsPath = ["x", "d", "k"].includes(at(fx, fy)) || ["x", "d", "k"].includes(at(fx2, fy2));
         if (forwardIsPath) continue;
         if (ends.concat(inward).some((tile) => nearDest(tile.x, tile.y))) continue;
+        // Outward is the opposite of inward. Two steps that way is the
+        // tree border for a street that has reached the edge of town.
+        const outX = -dir.idx;
+        const outY = -dir.idy;
+        if (
+          mapEdgeAhead(at, cols, rows, x, y, outX, outY)
+          || mapEdgeAhead(at, cols, rows, px, py, outX, outY)
+        ) continue;
         problems.push({ kind: "cap", code: "r", tx: x, ty: y, axis: dir.axis });
       }
     }

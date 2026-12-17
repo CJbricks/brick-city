@@ -21,8 +21,10 @@
  *
  * Sidewalks are computed so they stop before a cross street. A sidewalk
  * tile between two asphalt tiles is the seam the layout test rejects.
- * Every avenue meets a cross street, and every spur ends at a road or a
- * named mat, so nothing is a dead end that goes nowhere.
+ * Every avenue meets a cross street. A spur ends on a road, a path, or
+ * a named mat. West ends and the bridge's north end sit on the tree
+ * margin. Those are roads out of the map, not grass stubs. See
+ * networkProblems in layoutEngine.js.
  *
  * The walkable oval is the shared TRACK_ROWS stamp. Stands and ivy are
  * landmarks around it. The picture is inspired by the Morrison Outdoor
@@ -86,18 +88,23 @@ function buildRoads() {
     { type: "v", x: 58, y0: 2, y1: 13, code: "r", width: 2 },
 
     // Parallel avenues. They run through the cross streets (all asphalt).
-    { type: "h", y: 12, x0: 2, x1: 80, code: "r", width: 2 },
-    { type: "h", y: 22, x0: 2, x1: 74, code: "r", width: 2 },
-    { type: "h", y: 32, x0: 2, x1: 74, code: "r", width: 2 },
-    { type: "h", y: 37, x0: 2, x1: 74, code: "r", width: 2 },
-    { type: "h", y: 46, x0: 2, x1: 74, code: "r", width: 2 },
-    { type: "h", y: 56, x0: 2, x1: 84, code: "r", width: 2 },
+    // Fern's east lane is column 69. Stoop, Mall, and Brass stop there.
+    // Past that they used to die in the grass (the old tip at 74, 22).
+    // Lantern stops on the dome spur (columns 78–79), not at column 80.
+    // Banner stops on the downtown street (column 81), not at column 84.
+    { type: "h", y: 12, x0: 2, x1: 79, code: "r", width: 2 },
+    { type: "h", y: 22, x0: 2, x1: 69, code: "r", width: 2 },
+    { type: "h", y: 32, x0: 2, x1: 69, code: "r", width: 2 },
+    { type: "h", y: 37, x0: 2, x1: 69, code: "r", width: 2 },
+    { type: "h", y: 46, x0: 2, x1: 69, code: "r", width: 2 },
+    { type: "h", y: 56, x0: 2, x1: 81, code: "r", width: 2 },
 
     // Alphabetical cross streets through the grid, ending on Banner.
     ...CROSSES.map((x) => ({ type: "v", x, y0: 12, y1: 57, code: "r", width: 2 })),
-    // Birch keeps going south into the necklace. Elm keeps going into
-    // the stepped downtown street. Those are destinations, not spurs.
-    { type: "v", x: 20, y0: 58, y1: 96, code: "r", width: 2 },
+    // Birch goes south until the necklace path continues the walk.
+    // y=94 is dirt, so the road stops at y=93 instead of two grass
+    // tiles later (the old tip at 20, 96). Elm meets the stepped street.
+    { type: "v", x: 20, y0: 58, y1: 93, code: "r", width: 2 },
     { type: "v", x: 56, y0: 58, y1: 78, code: "r", width: 2 },
 
     // Stepped older streets east of the grid. They meet Banner, Elm,
@@ -105,8 +112,10 @@ function buildRoads() {
     { type: "v", x: 80, y0: 58, y1: 78, code: "r", width: 2 },
     { type: "h", y: 76, x0: 56, x1: 82, code: "r", width: 2 },
 
-    // Park road south of the plaza, into the oval and the necklace.
-    { type: "h", y: 72, x0: 4, x1: 70, code: "r", width: 2 },
+    // Park road from Birch (column 20) to the downtown street (column 81).
+    // The oval is the sidewalk to the west, so the asphalt does not need
+    // a grass tip at column 4 or column 70.
+    { type: "h", y: 72, x0: 20, x1: 81, code: "r", width: 2 },
 
     // Esplanade (two tiles so the west end is not a one-tile stub) and
     // the north boardwalk. Both gap the bridge deck.
@@ -125,21 +134,27 @@ function buildRoads() {
     { type: "v", x: 46, y0: 10, y1: 11, code: "s", width: 1 },
 
     // Avenue sidewalks. Door mats sit on these, never on the asphalt.
+    // Stop at column 67, the tile before Fern, when the avenue itself
+    // stops on Fern. A sidewalk past that cross street is a grass stub.
+    // Lantern's south walk still reaches the dome spur. Banner's north
+    // walk still reaches the downtown street.
     ...sidewalkRuns(14, 2, 78, crossGaps),
-    ...sidewalkRuns(21, 2, 74, crossGaps),
-    ...sidewalkRuns(24, 2, 74, crossGaps),
-    ...sidewalkRuns(35, 2, 74, crossGaps),
-    ...sidewalkRuns(36, 2, 74, crossGaps),
-    ...sidewalkRuns(39, 2, 74, crossGaps),
-    ...sidewalkRuns(45, 2, 74, crossGaps),
-    ...sidewalkRuns(48, 2, 74, crossGaps),
+    ...sidewalkRuns(21, 2, 67, crossGaps),
+    ...sidewalkRuns(24, 2, 67, crossGaps),
+    ...sidewalkRuns(35, 2, 67, crossGaps),
+    ...sidewalkRuns(36, 2, 67, crossGaps),
+    ...sidewalkRuns(39, 2, 67, crossGaps),
+    ...sidewalkRuns(45, 2, 67, crossGaps),
+    ...sidewalkRuns(48, 2, 67, crossGaps),
     ...sidewalkRuns(55, 2, 80, crossGaps),
 
     // Gym door column. Joins Stoop Street to Mall Avenue.
     { type: "v", x: 65, y0: 24, y1: 31, code: "s", width: 1 },
 
-    // Dome Hill path. The overlook mat is the top; Lantern is the bottom.
-    { type: "v", x: 78, y0: 5, y1: 11, code: "s", width: 1 },
+    // Overlook mat, then the two-lane spur Lantern ends on. The mat is
+    // the destination at the north end, so the spur is not a dead end.
+    { type: "v", x: 78, y0: 5, y1: 5, code: "s", width: 1 },
+    { type: "v", x: 78, y0: 6, y1: 11, code: "r", width: 2 },
 
     // Common paths. Two rows so the east tip is not a one-tile stub.
     // They gap Stoop Street (y 22–23 is asphalt) instead of cutting it.
@@ -147,7 +162,7 @@ function buildRoads() {
     ...sidewalkRuns(19, 70, 84, []),
     ...sidewalkRuns(28, 70, 84, []),
     ...sidewalkRuns(29, 70, 84, []),
-    // Stoop Street stops at x=74, so this column is not a road cut.
+    // Stoop ends on Fern (column 69), so this column is not a road cut.
     { type: "v", x: 76, y0: 18, y1: 29, code: "s", width: 1 },
 
     // Copley plaza, south of Banner, tied to the road by one sidewalk row.
@@ -158,7 +173,9 @@ function buildRoads() {
     { type: "v", x: 59, y0: 58, y1: 71, code: "s", width: 1 },
 
     // Oval approach, east of the lanes, south of the park road.
-    ...sidewalkRuns(74, 4, 19, []),
+    // Starts at the oval spur (column 11). Column 4 used to borrow the
+    // park road as its second neighbor. That road now starts at Birch.
+    ...sidewalkRuns(74, 11, 19, []),
     // Ends on the track mat and shares an edge with the oval's east lane
     // (the stamp's rightmost k is x=10). A gap at x=12 left the oval an island.
     { type: "v", x: 11, y0: 74, y1: 78, code: "s", width: 1 },
@@ -168,7 +185,9 @@ function buildRoads() {
 
     // Necklace loop. The border is the path; tall grass fills inside.
     { type: "h", y: 86, x0: 22, x1: 50, code: "x", width: 1 },
-    { type: "h", y: 94, x0: 22, x1: 50, code: "x", width: 1 },
+    // Reaches Birch (columns 20–21) so the south path is the end of
+    // that street, not a gap of grass.
+    { type: "h", y: 94, x0: 20, x1: 50, code: "x", width: 1 },
     { type: "v", x: 22, y0: 86, y1: 94, code: "x", width: 1 },
     { type: "v", x: 50, y0: 86, y1: 94, code: "x", width: 1 },
     { type: "rect", x: 23, y: 87, w: 27, h: 7, code: "h" },
@@ -303,24 +322,10 @@ export const LAKEPORT_DRESSING = {
     { tx: 14, ty: 45, text: "BAY", fill: "#0A2240" },
     { tx: 28, ty: 45, text: "MILE", fill: "#922C48" },
     { tx: 42, ty: 45, text: "LP", fill: "#0A1E32" },
-    // Elm's cross street is asphalt at x 56. The flag hangs on the
-    // sidewalk just west of that corner, not on the gray road.
+    // Column 56 is Elm, which is asphalt. A pennant there paints on the
+    // road. Column 54 is the Brass sidewalk between Dart and Elm.
     { tx: 54, ty: 45, text: "BAY", fill: "#0A2240" },
     { tx: 70, ty: 45, text: "MILE", fill: "#922C48" },
-  ],
-  // Banner Street asphalt. Painted after the gray road, not a ground letter,
-  // so the asphalt test still sees plain "r" tiles.
-  finish: [
-    { tx: 46, ty: 56 },
-    { tx: 47, ty: 56 },
-    { tx: 48, ty: 56 },
-    { tx: 49, ty: 56 },
-    { tx: 50, ty: 56 },
-    { tx: 46, ty: 57 },
-    { tx: 47, ty: 57 },
-    { tx: 48, ty: 57 },
-    { tx: 49, ty: 57 },
-    { tx: 50, ty: 57 },
   ],
 };
 

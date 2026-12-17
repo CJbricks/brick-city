@@ -342,7 +342,12 @@ export function drawLakeportLandmark(ctx, mark, theme) {
   return false;
 }
 
-/** Banners, lamps, and the finish stripe. None of these block a tile. */
+/**
+ * Banners and lamps. None of these block a tile.
+ * Do not paint stripes on asphalt here. The old Banner Street finish
+ * bars sat on "r" tiles after the gray slab, so the road test missed
+ * them. Hang pennants on sidewalk tiles, not on a cross street.
+ */
 export function drawLakeportScenery(ctx, theme) {
   const dress = LAKEPORT_DRESSING;
   for (const lamp of dress.lamps) {
@@ -352,12 +357,10 @@ export function drawLakeportScenery(ctx, theme) {
     ink(ctx, x - 4, y, 12, 6, theme.brass);
     ink(ctx, x - 2, y + 2, 8, 3, theme.feltCream || theme.cream);
   }
-  for (const tile of dress.finish) {
-    const x = tile.tx * TILE;
-    const y = tile.ty * TILE;
-    ink(ctx, x, y + 12, TILE, 8, theme.cream);
-    ink(ctx, x, y + 14, TILE, 4, theme.navy);
-  }
+  // Felt pennants are not drawn in this coat. art.js paints them from
+  // LAKEPORT_DRESSING.pennants and skips any cloth that would touch an
+  // "r" tile. The Banner Street finish stripe used to live here, on the
+  // gray road, so it stays gone.
 }
 
 /**

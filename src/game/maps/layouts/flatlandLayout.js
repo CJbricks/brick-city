@@ -18,9 +18,9 @@
  *
  * Every avenue runs into a numbered street, and the west loop closes on
  * Eighth and the south road. Sidewalks stop where a cross street is, so
- * they butt into the asphalt instead of cutting it. The asphalt at that
- * join is the crosswalk. Paint for the bars lives in flatlandArt.js.
- * The ground letter stays "r". See "Plain gray roads" in docs/NOTES.md.
+ * they butt into the asphalt instead of cutting it. That join is plain
+ * gray asphalt. Nothing is painted on top of the "r" tiles. See
+ * "Plain gray roads" in docs/NOTES.md.
  */
 
 import { TRACK_ROWS } from "@/game/maps/shared";
@@ -358,19 +358,6 @@ export const FLATLAND_DRESSING = {
     { tx: 66, ty: 61 },
     { tx: 68, ty: 61 },
   ],
-  // Intersection asphalt. Painted after the gray road, not a ground letter.
-  crossings: AVENUES.flatMap((x) => STREETS.filter((y) => {
-    const crossesLake = y === BARTON || y === SOUTH;
-    const bridge = x === SHOAL || x === GRANITE || x === RIO;
-    if (crossesLake && !bridge && x !== PECAN && x !== LAMP) return false;
-    if ((y === ELEVENTH || y === TENTH || y === SIXTH || y === SECOND) && x < SHOAL) return false;
-    return true;
-  }).flatMap((y) => [
-    { tx: x, ty: y },
-    { tx: x + 1, ty: y },
-    { tx: x, ty: y + 1 },
-    { tx: x + 1, ty: y + 1 },
-  ])),
   bats: [
     { tx: 58, ty: 80 },
     { tx: 59, ty: 81 },
