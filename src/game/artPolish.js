@@ -1,7 +1,8 @@
 /**
  * artPolish.js
  * Shared pixel-craft for the four towns: building depth, ground edges,
- * felt pennants, water glints, and NPC silhouette extras.
+ * felt pennants, water glints, NPC silhouette extras, and the pixel
+ * contact shadow under a runner's feet.
  *
  * Why a separate file: the drawers in art.js, lakeportArt.js, and
  * flatlandArt.js stay the painters. This file is the measuring tape.
@@ -465,6 +466,22 @@ export function swayOffset(frame, reducedMotion) {
 export const NPC_HATS = ["cap", "beanie", "headband", "visor"];
 export const NPC_GEAR = ["none", "pack", "bib", "jacket"];
 
+/**
+ * Pixel contact shadow under a runner's feet. Whole numbers only, so
+ * the blob stays crisp after the camera scale. Two stacked bands: a
+ * wider soft edge and a darker core. The overworld draws these on the
+ * ground; they are not part of the 32×40 sprite, so a walk bob does
+ * not lift the shadow off the tile.
+ */
+export function contactShadowRects(x, y) {
+  const cx = Math.round(Number(x) || 0);
+  const cy = Math.round(Number(y) || 0);
+  return [
+    { x: cx - 7, y: cy - 2, w: 14, h: 3, color: "#1c140f", alpha: 0.5 },
+    { x: cx - 4, y: cy - 1, w: 8, h: 2, color: "#10180a", alpha: 0.68 },
+  ];
+}
+
 export function hashId(id) {
   let n = 2166136261;
   const text = String(id || "");
@@ -498,11 +515,60 @@ function paintCells(rows, x, y, w, h, fill, outline) {
   }
 }
 
+function stampNpc(rows, x, y, body) {
+  if (y < 0 || y >= rows.length || !body) return;
+  for (let i = 0; i < body.length; i += 1) {
+    const xx = x + i;
+    if (xx < 0 || xx >= rows[y].length) continue;
+    if (body[i] !== ".") rows[y][xx] = body[i];
+  }
+}
+
+function capBox(copy) {
+  let top = -1;
+  let bot = -1;
+  let left = copy[0]?.length || 32;
+  let right = -1;
+  for (let y = 0; y < copy.length; y += 1) {
+    for (let x = 0; x < copy[y].length; x += 1) {
+      const ch = copy[y][x];
+      if (ch !== "C" && ch !== "P" && ch !== "B" && ch !== "c" && ch !== "p") continue;
+      if (top < 0) top = y;
+      bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+  }
+  if (top < 0) return null;
+  return { top, bot, left, right };
+}
+
+function clearCap(copy, box) {
+  for (let y = box.top; y <= box.bot; y += 1) {
+    for (let x = Math.max(0, box.left - 1); x <= Math.min(copy[y].length - 1, box.right + 1); x += 1) {
+      const ch = copy[y][x];
+      if (ch === "C" || ch === "P" || ch === "B" || ch === "c" || ch === "p" || ch === "o") {
+        copy[y][x] = ".";
+      }
+    }
+  }
+}
+
+function stampHatOnHead(copy, skin, lines) {
+  // Sit the cuff on the forehead. Stamping from the old cap top left a
+  // bald gap, because a beanie is shorter than a brimmed cap.
+  const width = lines[0]?.length || 0;
+  const x = Math.floor(((copy[0]?.length || 32) - width) / 2);
+  const y0 = Math.max(0, skin - lines.length);
+  lines.forEach((line, index) => stampNpc(copy, x, y0 + index, line));
+}
+
 /**
  * Extra hat and gear on a finished runner frame.
- * Letters stay in the shared palette, and every new part keeps an "o"
- * outline so the sprite still pops on a bright lawn or a dark pine.
- * Cap with no gear is the player look: the rows come back unchanged.
+ * Hats are restamped as their own shapes (beanie, band, visor) so they
+ * sit inside a dark outline instead of recoloring the cap and keeping
+ * the brim. Letters stay in the shared palette. Cap with no gear is
+ * the player look: the rows come back unchanged.
  */
 export function applyNpcStyle(rows, style, pose = "down") {
   const copy = rows.map((line) => line.split(""));
@@ -514,22 +580,52 @@ export function applyNpcStyle(rows, style, pose = "down") {
   let skin = copy.findIndex((line) => line.includes("s"));
   if (skin < 1) skin = Math.min(12, height - 1);
 
-  if (style.hat === "beanie" || style.hat === "headband") {
-    for (let y = 0; y < skin; y += 1) {
+  const box = capBox(copy);
+  if (box && style.hat === "beanie") {
+    clearCap(copy, box);
+    if (pose === "side") {
+      stampHatOnHead(copy, skin, [
+        "..ohHHho..",
+        ".oHHHHHHo.",
+        ".oHHHHHHo.",
+        ".oNNNNNNo.",
+        "..oooooo..",
+      ]);
+    } else {
+      stampHatOnHead(copy, skin, [
+        "..ohHHHHho..",
+        ".oHHHHHHHHo.",
+        ".oHHHHHHHHo.",
+        ".oNNNNNNNNo.",
+        "..oooooooo..",
+      ]);
+    }
+  } else if (box && style.hat === "headband") {
+    clearCap(copy, box);
+    if (pose === "side") {
+      stampHatOnHead(copy, skin, [
+        "..ohHHho..",
+        ".oHHHHHHo.",
+        ".oHHHHHHo.",
+        ".oRRRRRRo.",
+        "..oooooo..",
+      ]);
+    } else {
+      stampHatOnHead(copy, skin, [
+        "..ohHHHHho..",
+        ".oHHHHHHHHo.",
+        ".ohHHHHHHho.",
+        ".oRRRRRRRRo.",
+        "..oooooooo..",
+      ]);
+    }
+  } else if (box && style.hat === "visor") {
+    // Open crown: hair shows above a short brim. The panel letter is
+    // gone so the visor does not read as a full cap.
+    for (let y = box.top; y <= box.bot; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const ch = copy[y][x];
-        if (ch === "C" || ch === "P" || ch === "B" || ch === "c" || ch === "p") copy[y][x] = "H";
-      }
-    }
-    const band = style.hat === "beanie" ? skin - 1 : Math.max(0, skin - 2);
-    const ink = style.hat === "beanie" ? "N" : "R";
-    for (let x = 0; x < width; x += 1) {
-      if (copy[band][x] === "H") copy[band][x] = ink;
-    }
-  } else if (style.hat === "visor") {
-    for (let y = 0; y < skin; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        if (copy[y][x] === "P" || copy[y][x] === "p") copy[y][x] = "C";
+        if (ch === "P" || ch === "p" || ch === "C" || ch === "c") copy[y][x] = y <= box.top + 1 ? "H" : "C";
       }
     }
   }
@@ -537,9 +633,18 @@ export function applyNpcStyle(rows, style, pose = "down") {
   if (style.gear === "jacket") {
     for (let y = 0; y < height; y += 1) {
       for (let x = 1; x < width - 1; x += 1) {
-        if (copy[y][x] === "T" && (copy[y][x - 1] === "o" || copy[y][x + 1] === "o")) {
+        if ((copy[y][x] === "T" || copy[y][x] === "u" || copy[y][x] === "t")
+          && (copy[y][x - 1] === "o" || copy[y][x + 1] === "o")) {
           copy[y][x] = "N";
         }
+      }
+    }
+    // Zipper down the chest, still inside the shirt.
+    const zip = copy.findIndex((line) => line.includes("R") || line.includes("T"));
+    if (zip >= 0 && pose !== "side") {
+      const mid = Math.floor(width / 2);
+      for (let y = zip; y < Math.min(height, zip + 4); y += 1) {
+        if (copy[y][mid] === "T" || copy[y][mid] === "R" || copy[y][mid] === "t") copy[y][mid] = "N";
       }
     }
   }
@@ -548,24 +653,49 @@ export function applyNpcStyle(rows, style, pose = "down") {
     let y = copy.findIndex((line) => line.includes("R"));
     if (y < 0) y = Math.min(height - 7, skin + 4);
     const mid = Math.floor(width / 2);
-    for (let yy = 0; yy < 6; yy += 1) {
-      for (let xx = -3; xx <= 3; xx += 1) {
+    const half = pose === "side" ? 2 : 3;
+    for (let yy = 0; yy < 5; yy += 1) {
+      for (let xx = -half; xx <= half; xx += 1) {
         const py = y + yy;
         const px = mid + xx;
         if (py < 0 || py >= height || px < 0 || px >= width) continue;
         const ch = copy[py][px];
-        if (ch !== "T" && ch !== "R" && ch !== "t" && ch !== "u" && ch !== "N") continue;
-        const edge = yy === 0 || yy === 5 || xx === -3 || xx === 3;
-        copy[py][px] = edge ? "o" : "P";
+        if (ch !== "T" && ch !== "R" && ch !== "t" && ch !== "u" && ch !== "N" && ch !== "A") continue;
+        const edge = yy === 0 || yy === 4 || xx === -half || xx === half;
+        copy[py][px] = edge ? "o" : yy === 2 ? "R" : "P";
       }
     }
   }
 
-  if (style.gear === "pack" && (pose === "up" || pose === "side")) {
-    let y = copy.findIndex((line) => line.join("").includes("TTT"));
+  if (style.gear === "pack") {
+    const alreadyPacked = copy.some((line) => line.includes("A"));
+    let y = copy.findIndex((line) => line.join("").includes("TTT") || line.join("").includes("AAA"));
     if (y < 0) y = Math.min(height - 8, skin + 2);
-    const x = pose === "side" ? 16 : Math.floor(width / 2) - 4;
-    paintCells(copy, x, y, 8, 7, "d", "o");
+    if (!(alreadyPacked && (pose === "up" || pose === "side"))) {
+      if (pose === "up") {
+        const x = Math.floor(width / 2) - 4;
+        stampNpc(copy, x, y, ".oooooo.");
+        stampNpc(copy, x, y + 1, "oAaaaaAo");
+        stampNpc(copy, x, y + 2, "oAAAAAAo");
+        stampNpc(copy, x, y + 3, "oAAAAAjo");
+        stampNpc(copy, x, y + 4, ".oooooo.");
+      } else if (pose === "side") {
+        stampNpc(copy, 9, y, ".oooo.");
+        stampNpc(copy, 9, y + 1, "oaaAAo");
+        stampNpc(copy, 9, y + 2, "oAAAAo");
+        stampNpc(copy, 9, y + 3, "oAAjjo");
+        stampNpc(copy, 9, y + 4, ".oooo.");
+      } else {
+        // Front view: thicker straps so a pack reads even without the bag.
+        const mid = Math.floor(width / 2);
+        for (let yy = 0; yy < 3; yy += 1) {
+          const py = y + yy;
+          if (py < 0 || py >= height) continue;
+          if ("TtTuR".includes(copy[py][mid - 4])) copy[py][mid - 4] = "A";
+          if ("TtTuR".includes(copy[py][mid + 3])) copy[py][mid + 3] = "A";
+        }
+      }
+    }
   }
 
   return copy.map((line) => line.join(""));

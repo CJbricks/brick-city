@@ -9,6 +9,8 @@
  * It tints the belt or vest (letter v) with one brand color, and only
  * when that brand's item is on. The drawing stays the same. Only the
  * colors change. There is no logo on the clothes or on the carry item.
+ * Letter A is the small runner pack. Its color follows the trim, so a
+ * sponsor accent recolors the bag with the collar. Still no logo.
  *
  * v2 is 32×32 tiles and 32×40 runner frames (v1 was 16×16 and 16×20).
  * Canvases are still painted at 1x: one rectangle = one pixel. Pixi and
@@ -80,8 +82,14 @@
  *   s skin      Q cheek w eye-white  z highlight  e pupil  m mouth
  *   N collar    T shirt R stripe     D shorts
  *   k shoe      L lace  l sole
- * Light and dark letters (p, c, u, t, d, K) are the same part, just the
- * lit edge and the shaded edge. That is the 3-tone shading.
+ *   A pack      (the small runner bag on the back and the side)
+ * Light and dark letters (p, c, u, t, d, K, a, j) are the same part, just
+ * the lit edge and the shaded edge. Light comes from the upper left, the
+ * same direction as the building eave shadows. That is the 3-tone shading.
+ *
+ * Every filled pixel sits on a whole number. The overworld plants a
+ * pixel contact shadow under the shoes so the runner sits on the tile
+ * instead of floating. See "Character sprite polish" in docs/NOTES.md.
  */
 
 import { ACTIVITY_BOARD, BUILDINGS, CITY_SIGNS, LANDMARKS, TILE, activationTiles, buildActiveWorld, buildWorld } from "@/game/town";
@@ -450,6 +458,11 @@ function paintMap(pal) {
   const shorts = tones(pal.shorts);
   const shoe = tones(pal.shoe);
   const sole = tones(pal.sole);
+  // Pack cloth follows the trim, so a sponsor accent recolors the bag
+  // with the collar and the cuffs. No logo is drawn on the pack.
+  // Mix trim with shorts so a blue cuff does not turn the bag into a
+  // second shirt. The sponsor accent still tints the cloth.
+  const pack = tones(mix(pal.trim, pal.shorts, 0.4));
   const panel = pal.panel.toLowerCase() === pal.cap.toLowerCase() ? cap.light : pal.panel;
   return {
     o: OUTLINE,
@@ -480,6 +493,9 @@ function paintMap(pal) {
     L: pal.lace,
     l: sole.base,
     f: sole.dark,
+    A: pack.base,
+    a: pack.light,
+    j: pack.dark,
     // Belt or vest. Missing means those pixels are not drawn, so a
     // runner with no sponsored carry item keeps the plain shirt.
     v: pal.carry,
@@ -592,83 +608,123 @@ function applyBob(rows, bob) {
 }
 
 function stampArm(rows, x, top, reach) {
-  const len = reach > 0 ? 8 : reach < 0 ? 5 : 6;
+  // 3px arms (outline, cloth, outline) sit against the torso. A 4px arm
+  // left a second outline beside the shirt and read as a floating stick.
+  const len = reach > 0 ? 7 : reach < 0 ? 5 : 6;
   const y0 = top + (reach > 0 ? 1 : reach < 0 ? -1 : 0);
   for (let i = 0; i < len; i += 1) {
     const hand = i >= len - 2;
     const cuff = i === len - 3;
-    const mid = hand ? "s" : cuff ? "N" : i === 1 ? "u" : "T";
-    stamp(rows, x, y0 + i, `o${mid}${i > len - 4 ? "t" : "T"}o`);
+    const mid = hand ? "s" : cuff ? "N" : i === 0 ? "u" : "T";
+    stamp(rows, x, y0 + i, `o${mid}o`);
   }
-  stamp(rows, x, y0 + len, "oooo");
+  stamp(rows, x, y0 + len, "ooo");
 }
 
 function stampShoe(rows, x, y) {
+  // Four rows: upper, lace, sole, outline. The old fifth sole row made
+  // the sneakers taller than the legs and they stacked into a blob on
+  // the side view.
   stamp(rows, x, y, "okkkkko");
   stamp(rows, x, y + 1, "oKLLKKo");
   stamp(rows, x, y + 2, "olllllo");
-  stamp(rows, x, y + 3, "offfffo");
-  stamp(rows, x, y + 4, "ooooooo");
+  stamp(rows, x, y + 3, "ooooooo");
 }
 
 function stampLeg(rows, x, y, forward) {
-  const len = forward ? 5 : 4;
+  const len = forward ? 4 : 3;
   const y0 = y + (forward ? 1 : 0);
   const x0 = x + (forward ? -1 : 0);
-  for (let i = 0; i < len; i += 1) stamp(rows, x0 + 1, y0 + i, i === 0 ? "oso" : "oso");
-  stampShoe(rows, x0, y0 + len - 1);
+  for (let i = 0; i < len; i += 1) stamp(rows, x0 + 1, y0 + i, "oso");
+  stampShoe(rows, x0, y0 + len);
 }
 
 function stampLegs(rows, y, phase) {
   const leftForward = phase === 1;
   const rightForward = phase === -1;
   stampLeg(rows, 8, y + (rightForward ? -1 : 0), leftForward);
-  stampLeg(rows, 17, y + (leftForward ? -1 : 0), rightForward);
+  stampLeg(rows, 16, y + (leftForward ? -1 : 0), rightForward);
 }
 
 function stampPonytail(rows, pose, y) {
+  // A short blob beside the cap read as a smudge. The tail now leaves
+  // the cap, widens, and hangs to the shoulder so it reads at game scale.
   if (pose === "up") {
-    stampBlock(rows, 13, y + 8, ["oHHHHo", "oHHHHo", "ohHHHho", ".oHHHo", "..oHHo", "...oHo"]);
+    stampBlock(rows, 13, y + 7, ["oHHHHo", "ohHHHho", "oHHHHHo", ".oHHHo", "..oHHo", "...oHo"]);
     return;
   }
   if (pose === "side") {
-    stampBlock(rows, 2, y + 6, ["oHHHo", "oHHHHo", ".oHHHo", "..oHHo", "...oHo", "....oH"]);
+    // Start at x=8 so the tail shares an edge with the cap. x=2 left a
+    // gap, and the tail read as a detached wing.
+    stampBlock(rows, 8, y + 5, [".oHHHo", "oHHHHo", "ohHHHo", ".oHHHo", "..oHHo", "...oHo"]);
     return;
   }
   // Hangs off the right side of the head, the way the concept sheet draws it.
-  stampBlock(rows, 22, y + 5, ["oHHo", "oHHHo", "ohHHo", ".oHHo", "..oHo", "...oH"]);
+  stampBlock(rows, 21, y + 4, ["oHHHo", "oHHHHo", "ohHHHo", ".oHHHo", "..oHHo", "...oHo", "....oo"]);
+}
+
+function stampFrontPack(rows, y0) {
+  // Two strap pixels on the collar. The bag itself is on the back, so
+  // the front only hints that the runner is carrying something.
+  stamp(rows, 12, y0 + 15, "A");
+  stamp(rows, 19, y0 + 15, "A");
+}
+
+function stampBackPack(rows, y0) {
+  // Drawn after the shirt so the bag sits on the jacket, above the
+  // shorts. Upper-left pixels are the light letter `a`; the lower-right
+  // is `j`. Same upper-left light as the cap and the building eaves.
+  stampBlock(rows, 12, y0 + 11, [
+    ".oooooo.",
+    "oAaaaaAo",
+    "oAAAAAAo",
+    "oAAAAAjo",
+    ".oooooo.",
+  ]);
+  stamp(rows, 12, y0 + 10, "A");
+  stamp(rows, 19, y0 + 10, "A");
+}
+
+function stampSidePack(rows, y0) {
+  // Facing right, so the back is screen-left. The bag sits behind the
+  // torso, not on the chest.
+  stampBlock(rows, 9, y0 + 13, [
+    ".oooo.",
+    "oaaAAo",
+    "oAAAAo",
+    "oAAjjo",
+    ".oooo.",
+  ]);
 }
 
 function frontBody(rows, y0) {
-  // Each string is centered on the 32px frame. The eyes are two 4px
-  // whites with a pupil and a one-pixel highlight, under a brim, not a
-  // solid hair bar (that read as a unibrow).
+  // Each string is centered on the 32px frame. Every face row is the
+  // same width so the mouth cannot slide a pixel off the eyes. The
+  // brim is a dark cap edge, not a solid black bar (that read as a
+  // unibrow). Light `p` sits on the upper-left of the crown.
   const lines = [
-    [0, "opCCCCCCCCco"],
-    [1, "opCCCCCCCCCCco"],
-    [2, "oCCPPPPPPPPCCCo"],
-    [3, "oCCPPPPPPPPCCCo"],
-    [4, "ooCCCCCCCCCCCCoo"],
-    [5, "oBBBBBBBBBBBBBBBBo"],
-    [6, "oooooooooooooooooo"],
-    [7, "oHHssssssssssssHHo"],
-    [8, "osssssssssssssssso"],
-    [9, "osswweessswweessso"],
-    [10, "osswzeessswzeessso"],
-    [11, "ossseeeessseeeesso"],
-    [12, "osssssssssssssssso"],
-    [13, "osQsssmmmmsssQsso"],
-    [14, "oossssssssssssssoo"],
-    [15, "oNNTTTTTTTTTTTTNNo"],
-    [16, "ouTTTTTTTTTTTTTTto"],
-    [17, "oTTTTTRRRRRRRTTTTTo"],
-    [18, "oTTTTTTTTTTTTTTTTTo"],
-    [19, "otTTTTTTTTTTTTTTTto"],
-    [20, "ooTTTTTTTTTTTTTToo"],
-    [21, "ouDDDDDDDDDDDDDDto"],
-    [22, "oDDDDDDDDDDDDDDDDo"],
-    [23, "oDddddddddddddddDo"],
-    [24, "odDDDDDDDDDDDDDDto"],
+    [0, "..opCCCCCCco.."],
+    [1, ".opCCCCCCCCco."],
+    [2, "oCCPPPPPPCCCCo"],
+    [3, "oCCPPPPPPCCCCo"],
+    [4, "oCCCCCCCCCCCCo"],
+    [5, "oBBBBBBBBBBBBo"],
+    [6, "oHssssssssssHo"],
+    [7, "osssssssssssso"],
+    [8, "osswzesswzesso"],
+    [9, "oosseessseesso"],
+    [10, "osQssmmmssQsso"],
+    [11, "oossssssssssoo"],
+    [12, ".oossssssssoo."],
+    [13, "oNNTTTTTTNNNNo"],
+    [14, "ouTTTTTTTTTTto"],
+    [15, "oTTTTTRRRRTTTo"],
+    [16, "oTTTTTTTTTTTTo"],
+    [17, "otTTTTTTTTTTto"],
+    [18, "ouDDDDDDDDDDto"],
+    [19, "oDDDDDDDDDDDDo"],
+    [20, "oDddddddddDDDo"],
+    [21, "odDDDDDDDDDDdo"],
   ];
   for (const [dy, body] of lines) writeCentered(rows, y0 + dy, body);
 }
@@ -676,73 +732,81 @@ function frontBody(rows, y0) {
 function buildFront(frame, gender, { wave = false, height = RUNNER_H, y0 = 2, carryKind = null } = {}) {
   const phase = wave ? 0 : phaseOf(frame);
   const rows = newRows(height);
-  const armY = y0 + 16;
+  const armY = y0 + 14;
   // Arms go down first. The shirt is stamped after them so it covers the
   // inner outline and the sleeves look attached instead of floating.
   if (!wave) {
     const leftReach = phase === 1 ? -1 : phase === -1 ? 1 : 0;
     const rightReach = -leftReach;
-    stampArm(rows, 5 + (leftReach > 0 ? -1 : 0), armY, leftReach);
-    stampArm(rows, 23 + (rightReach > 0 ? 1 : 0), armY, rightReach);
+    stampArm(rows, 6, armY, leftReach);
+    stampArm(rows, 23, armY, rightReach);
   } else {
-    stampArm(rows, 5, armY, 0);
+    stampArm(rows, 6, armY, 0);
   }
   frontBody(rows, y0);
+  stampFrontPack(rows, y0);
   if (wave) {
     // Drawn after the body so the shirt does not erase it. The hand sits
     // above the cap and bobs between the two title frames.
     const lift = frame % 2 === 0 ? 0 : -3;
     const top = y0 + lift;
     stampBlock(rows, 21, top, [
-      "oooooo",
+      ".oooo.",
       "osssso",
       "osssso",
-      "oooooo",
+      ".oooo.",
     ]);
-    for (let i = 0; i < 8; i += 1) stamp(rows, 22, top + 4 + i, "oTTo");
-    stamp(rows, 22, top + 8, "oNNo");
+    // 4px sleeve: outline, shirt, shade, outline. A 3px white sleeve
+    // vanished on the cream title screen and read as two black poles.
+    // Draw down to a fixed shoulder row so the lifted frame still meets
+    // the body. A fixed length left a gap when the hand bobbed up.
+    const shoulder = y0 + 13;
+    for (let y = top + 4; y <= shoulder; y += 1) {
+      stamp(rows, 22, y, y === shoulder - 2 ? "oNNo" : "oTto");
+    }
   }
-  stampLegs(rows, y0 + 24, phase);
+  stampLegs(rows, y0 + 22, phase);
   if (gender === "female") stampPonytail(rows, "down", y0);
   // After the shirt, before the feet are planted, so the belt stays on
   // the waist when the whole body shifts down to the frame.
-  stampCarry(rows, carryKind, { waist: y0 + 20, chestTop: y0 + 16, chestBottom: y0 + 19 });
+  stampCarry(rows, carryKind, { waist: y0 + 17, chestTop: y0 + 14, chestBottom: y0 + 16 });
   return applyBob(plantFeet(rows), wave ? 0 : phase === 0 ? 0 : -1);
 }
 
 function buildUp(frame, gender, carryKind) {
   const phase = phaseOf(frame);
   const rows = newRows(RUNNER_H);
+  const y0 = 2;
   const leftReach = phase === 1 ? -1 : phase === -1 ? 1 : 0;
-  stampArm(rows, 5, 16, leftReach);
-  stampArm(rows, 23, 16, -leftReach);
+  stampArm(rows, 6, y0 + 14, leftReach);
+  stampArm(rows, 23, y0 + 14, -leftReach);
   const lines = [
-    [0, "opCCCCCCCCco"],
-    [1, "opCCCCCCCCCCco"],
-    [2, "oCCCCCCCCCCCCCCo"],
-    [3, "oCCPPPPPPPPPPCCCo"],
-    [4, "ooCCCCCCCCCCCCoo"],
-    [5, "oBBBBBBBBBBBBBBBo"],
-    [6, "ohHHHHHHHHHHHHHhc"],
-    [7, "oHHHHHHHHHHHHHHHHo"],
-    [8, "oHHHHHHHHHHHHHHHHo"],
-    [9, "ohHHHHHHHHHHHHHHho"],
-    [10, "ooHHHHHHHHHHHHHoo"],
-    [13, "oNNTTTTTTTTTTTTNNo"],
-    [14, "ouTTTTTTTTTTTTTTto"],
-    [15, "oTTTTTRRRRRRRTTTTTo"],
-    [16, "oTTTTTTTTTTTTTTTTTo"],
-    [17, "otTTTTTTTTTTTTTTTto"],
-    [18, "ooTTTTTTTTTTTTTToo"],
-    [19, "ouDDDDDDDDDDDDDDto"],
-    [20, "oDDDDDDDDDDDDDDDDo"],
-    [21, "oDddddddddddddddDo"],
-    [22, "odDDDDDDDDDDDDDDto"],
+    [0, "..opCCCCCCco.."],
+    [1, ".opCCCCCCCCco."],
+    [2, "oCCCCCCCCCCCCo"],
+    [3, "oCCPPPPPPCCCCo"],
+    [4, "oCCCCCCCCCCCCo"],
+    [5, "oBBBBBBBBBBBBo"],
+    [6, "ohHHHHHHHHHHhc"],
+    [7, "oHHHHHHHHHHHHo"],
+    [8, "ohHHHHHHHHHHho"],
+    [9, "ooHHHHHHHHHHoo"],
+    [10, ".oossssssssoo."],
+    [11, "oNNTTTTTTNNNNo"],
+    [12, "ouTTTTTTTTTTto"],
+    [13, "oTTTTTRRRRTTTo"],
+    [14, "oTTTTTTTTTTTTo"],
+    [15, "otTTTTTTTTTTto"],
+    [16, "ouDDDDDDDDDDto"],
+    [17, "oDDDDDDDDDDDDo"],
+    [18, "oDddddddddDDDo"],
+    [19, "odDDDDDDDDDDdo"],
   ];
-  for (const [dy, body] of lines) writeCentered(rows, 2 + dy, body);
-  stampLegs(rows, 24, phase);
-  if (gender === "female") stampPonytail(rows, "up", 2);
-  stampCarry(rows, carryKind, { waist: 20, chestTop: 16, chestBottom: 19 });
+  for (const [dy, body] of lines) writeCentered(rows, y0 + dy, body);
+  stampBackPack(rows, y0);
+  stampLegs(rows, y0 + 20, phase);
+  if (gender === "female") stampPonytail(rows, "up", y0);
+  stampCarry(rows, carryKind, { waist: y0 + 15, chestTop: y0 + 12, chestBottom: y0 + 14 });
   return applyBob(plantFeet(rows), phase === 0 ? 0 : -1);
 }
 
@@ -750,51 +814,56 @@ function buildSide(frame, gender, carryKind) {
   const phase = phaseOf(frame);
   const rows = newRows(RUNNER_H);
   const y0 = 4;
-  stampBlock(rows, 12, y0, [
-    ".opCCCCco",
-    "opCCCCCCCco",
-    "oCCPPPPCCCo",
-    "oCCCCCCCCCoo",
-    "oBBBBBBBBBBco",
-    "ohHHHHHHHhc",
-    "osssssssso",
-    "osswzeeesso",
-    "ossseeeesso",
-    "osssmmssso",
-    "oossssssoo",
-    ".oNTTTTo",
-    "ouTTTTTTTto",
-    "oTTTRRRTTTo",
-    "oTTTTTTTTTo",
-    "otTTTTTTTto",
-    ".oDDDDDDo",
-    ".oDDDDDDo",
-    ".odddddo",
-    ".oDDDDDo",
+  stampSidePack(rows, y0);
+  stampBlock(rows, 11, y0, [
+    "..opCCCco.",
+    ".opCCCCCCco",
+    ".oCCPPPCCco",
+    ".oCCCCCCCCo",
+    "oBBBBBBBBBco",
+    ".ohHHHHHHhc",
+    ".ossssssso.",
+    ".osswzesso.",
+    ".ossseesso.",
+    ".ossmmsso..",
+    ".oosssssoo.",
+    "..ossssso..",
+    ".oNTTTTNo..",
+    ".ouTTTTTto.",
+    ".oTTRRTTTo.",
+    ".oTTTTTTTo.",
+    ".otTTTTTto.",
+    ".oDDDDDDDo.",
+    ".oDdddddDo.",
+    ".odDDDDDdo.",
   ]);
-  // Near leg (screen-right) and far leg. phase 1 steps forward, phase -1 back.
+  // Near leg (screen-right) and far leg. Shoes sit on separate columns
+  // with a gap so the outlines do not melt into one blob.
   if (phase === 0) {
-    stampBlock(rows, 13, y0 + 20, ["oso", "oso", "oso", "oso"]);
-    stampShoe(rows, 12, y0 + 23);
-    stampBlock(rows, 18, y0 + 20, ["oso", "oso", "oso"]);
-    stampShoe(rows, 17, y0 + 22);
+    stampBlock(rows, 12, y0 + 20, ["oso", "oso", "oso"]);
+    stampShoe(rows, 8, y0 + 23);
+    stampBlock(rows, 18, y0 + 20, ["oso", "oso"]);
+    stampShoe(rows, 16, y0 + 22);
   } else if (phase === 1) {
-    stampBlock(rows, 12, y0 + 19, ["oso", "oso", "oso"]);
-    stampShoe(rows, 11, y0 + 21);
-    stampBlock(rows, 18, y0 + 20, ["oso", "oso", "oso", "oso"]);
-    stampShoe(rows, 19, y0 + 23);
+    stampBlock(rows, 11, y0 + 19, ["oso", "oso", "oso"]);
+    stampShoe(rows, 7, y0 + 22);
+    stampBlock(rows, 18, y0 + 20, ["oso", "oso", "oso"]);
+    stampShoe(rows, 17, y0 + 23);
   } else {
-    stampBlock(rows, 18, y0 + 19, ["oso", "oso", "oso"]);
-    stampShoe(rows, 17, y0 + 21);
-    stampBlock(rows, 10, y0 + 20, ["oso", "oso", "oso", "oso"]);
+    stampBlock(rows, 18, y0 + 19, ["oso", "oso"]);
+    stampShoe(rows, 16, y0 + 21);
+    stampBlock(rows, 12, y0 + 20, ["oso", "oso", "oso"]);
     stampShoe(rows, 8, y0 + 23);
   }
   const armReach = phase === 1 ? 1 : phase === -1 ? -1 : 0;
-  stampArm(rows, 11, y0 + 12, armReach);
+  // Near arm sits just in front of the chest. Stamping it on top of the
+  // shirt punched holes in the stripe and read as a boxing glove.
+  stampArm(rows, 19, y0 + 13, armReach);
+  stamp(rows, 19, y0 + 13 + (armReach > 0 ? 8 : 6), "oso");
   if (gender === "female") stampPonytail(rows, "side", y0);
   // Last shirt row of the side body is the waist. The three rows above
   // it are the chest, where a vest's straps sit.
-  stampCarry(rows, carryKind, { waist: y0 + 15, chestTop: y0 + 12, chestBottom: y0 + 14 });
+  stampCarry(rows, carryKind, { waist: y0 + 16, chestTop: y0 + 13, chestBottom: y0 + 15 });
   return applyBob(plantFeet(rows), phase === 0 ? 0 : -1);
 }
 
@@ -803,6 +872,20 @@ function buildRunnerRows(pose, frame, gender, carryKind) {
   if (pose === "up") return buildUp(frame, gender, carryKind);
   if (pose === "side") return buildSide(frame, gender, carryKind);
   return buildFront(frame, gender, { carryKind });
+}
+
+/**
+ * Letter rows for one frame, after NPC extras. Tests read this instead
+ * of a canvas, so a broken outline shows up as a missing "o" rather
+ * than a screenshot nobody runs in CI.
+ */
+export function runnerFrameRows(pose, frame, gender, palette) {
+  const pal = resolvePalette(palette, gender);
+  return applyNpcStyle(
+    buildRunnerRows(pose, frame, gender, pal.carryKind),
+    pal.npcStyle,
+    pose === "wave" ? "down" : pose,
+  );
 }
 
 function resolvePalette(palette, gender) {
@@ -868,11 +951,7 @@ export function drawRunnerSprite(ctx, ox, oy, pose, frame, palette, gender) {
   const pal = resolvePalette(palette, gender);
   // npcStyle is only set for townspeople. The player's sheet leaves it
   // off, so a sponsor outfit does not grow a random beanie.
-  const rows = applyNpcStyle(
-    buildRunnerRows(pose, frame, gender, pal.carryKind),
-    pal.npcStyle,
-    pose,
-  );
+  const rows = runnerFrameRows(pose, frame, gender, pal);
   blitRows(ctx, ox, oy, rows, pal, gender);
 }
 
