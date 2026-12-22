@@ -418,9 +418,9 @@ The pictures are still code. `src/game/art.js` paints every tile and every runne
 
 **Tiles are 32×32.** Grass has a few blade clusters and, sometimes, a wildflower. Roads are plain gray asphalt with a curb — no dashed center line and no zebra crosswalk hashes (see **Plain gray roads** below). The plaza is cobblestone. Park trails and the mountain path are pebble dirt. Water has ripples and a lily pad. The track is red with white lane lines. Trees are round, with a dark side and a highlight. Rocks are boulders with a light face and a dark crack.
 
-**Runners are 32×40.** `drawRunnerSprite` paints one frame. `makeRunnerSheet` lines up 12 of them: down, up, and side, and each of those has four frames. The four frames are idle, stride A, idle, stride B. Frame 0 and frame 2 are the same standing pose on purpose. Holding that pose between the two steps is what makes it read as a walk instead of two pictures flickering. The overworld does `Math.floor(anim / 140) % 4` while you move, and uses frame 0 when you stop. Side-facing art looks right. Left is that art flipped (`scale.x = -1`) around the sprite's center, so we do not draw a second picture. The title screen wave and the New Game preview use the same outlined body.
+**Runners are 32×40.** `drawRunnerSprite` paints one frame. `makeRunnerSheet` lines up 12 of them: down, up, and side, and each of those has four frames. The four frames are idle, stride A, idle, stride B. Frame 0 and frame 2 are the same standing pose on purpose. Holding that pose between the two steps is what makes it read as a walk instead of two pictures flickering. The overworld does `Math.floor(anim / 140) % 4` while you move, and uses frame 0 when you stop. Side-facing art looks right. Left is that art flipped (`scale.x = -1`) around the sprite's center, so we do not draw a second picture. The title screen wave and the New Game preview use the same outlined body. How the polish pass draws that body is in **Character sprite polish** below.
 
-**Shadows, dust, and shimmer** are Pixi graphics, not part of the map texture. An oval is drawn under your feet and under each neighbor so they sit on the tile. While you walk, small tan puffs spawn behind you and fade. The pond and the fountain also get a few white pixels that bob. Those are cleared and redrawn every frame. The map itself is only redrawn when milestones change, plus a second copy of the water so the ripples can blink.
+**Shadows, dust, and shimmer** are Pixi graphics, not part of the map texture. Two integer rectangles sit under your feet and under each neighbor so they sit on the tile. An ellipse used to anti-alias into a muddy oval; whole-pixel bands stay crisp after the camera scale. While you walk, small tan puffs spawn behind you and fade. The pond and the fountain also get a few white pixels that bob. Those are cleared and redrawn every frame. The map itself is only redrawn when milestones change, plus a second copy of the water so the ripples can blink.
 
 ## Tile and prop detail
 
@@ -610,7 +610,7 @@ Higher levels raise the gear discount and the coins per race. The bump starts at
 
 ## Sponsor colors on the runner
 
-`src/game/brandColors.js` is the only place the brand colors live. Each shoe brand has a cap, a jacket, an accent, and shorts. There are no logos and no wordmarks on the sprite. The sprite has no backpack, so the third color is the chest band and the cuffs.
+`src/game/brandColors.js` is the only place the brand colors live. Each shoe brand has a cap, a jacket, an accent, and shorts. There are no logos and no wordmarks on the sprite. The third color is the chest band, the cuffs, and the small runner pack (letter `A`).
 
 `runnerPalette` in `src/game/art.js` copies the male or female palette and paints those clothes on top. No shoe sponsor means the original outfit. A gear sponsor does not use that outfit swap. `runnerLook` adds one carry color when you are wearing that brand's belt or vest. The walk sheet (all 12 frames, and the left-facing flip), the HUD portrait, and the title-screen wave all ask that function. The color is not saved by itself. The save stores `sponsors.shoe`, `sponsors.gear`, and `gear.carry`, and the palette is looked up again on load, so a reload keeps the kit and accepting a deal changes it on the next frame.
 
@@ -1470,10 +1470,32 @@ Townspeople use the same runner sheet as you do. `npcLook` copies their palette 
 | Hat | What changes |
 |---|---|
 | cap | The original cap. No extra pixels. |
-| beanie | The cap letters become hair, with a trim cuff. |
-| headband | Hair, plus one stripe of the shirt-stripe color. |
-| visor | The light panel on the cap becomes the cap color. |
+| beanie | The cap is cleared and a rounded hair beanie with a trim cuff is stamped on the forehead. |
+| headband | Hair on top, plus one stripe of the shirt-stripe color, sitting on the head. |
+| visor | The crown becomes hair. The brim stays, so it reads as a visor instead of a full cap. |
 
-Gear is a pack (seen from the back and the side), a race bib on the chest, or a jacket that turns the outer shirt pixels into trim. Each new shape keeps the dark `o` outline. Your own runner does not get a random style. Sponsor colors and the equipped hat still go through `runnerLook`.
+Gear is a pack (already on the runner sheet; NPC pack gear thickens the front straps), a race bib on the chest, or a jacket that turns the outer shirt pixels into trim and adds a zipper. Each new shape keeps the dark `o` outline. Your own runner does not get a random style. Sponsor colors and the equipped hat still go through `runnerLook`.
 
-`src/game/artPolish.test.js` checks the flush threshold, the empty asphalt edge list, the one-pixel pennant sway, and that every built town's flags miss `"r"`.
+`src/game/artPolish.test.js` checks the flush threshold, the empty asphalt edge list, the one-pixel pennant sway, and that every built town's flags miss `"r"`. `src/game/art.sprites.test.js` checks the runner frames, the pack letter, the NPC hats, and the integer contact shadow.
+
+## Character sprite polish
+
+The towns got depth and felt flags first. This pass is the people who walk on those streets. The pictures are still letter rows in `src/game/art.js`. Nothing is a PNG, and nothing is traced from Nintendo or Game Freak.
+
+**Why letters.** A row like `osswzesswzesso` is the face. You can see the outline (`o`), the eye whites (`w`), the highlight (`z`), and the pupils (`e`) without opening a paint program. `paintMap` turns each letter into a color from the palette. A shoe sponsor swaps the cap, jacket, and shorts. The drawing stays the same.
+
+**Light from the upper left.** Building eaves already cast a shadow down and to the right. The runner uses that same lamp: `p` and `u` on the left of the cap and the shirt, `c` and `t` on the right. Three tones (light, base, dark) are enough at 32 pixels. A fourth tone turns into noise.
+
+**A closed outline.** Every filled pixel has a neighbor. Arms are 3 pixels wide and share an edge with the 14-pixel torso, so they do not float. The old 4-pixel arm left a second outline beside the shirt. The brim is a dark cap edge, not a solid black bar under the hat (that bar read as a unibrow). Face rows are all 14 pixels wide, so the mouth cannot slide off the eyes.
+
+**The pack.** Letter `A` is a small runner bag. The front shows two strap pixels. The back and the side show the bag, lit on the upper left (`a`) and shaded on the lower right (`j`). The pack color follows the trim, so a sponsor accent recolors it with the collar. There is still no logo.
+
+**Walk cycle.** Idle, stride A, idle, stride B. Stride frames lift the body one pixel (`applyBob`) and swap which leg is forward. The side view keeps the two shoes on separate columns so they do not melt into one blob. Frame 0 and frame 2 stay identical on purpose.
+
+**Hats on townspeople.** `applyNpcStyle` used to recolor the cap into hair and keep the brim, so a beanie still looked like a cap. Now a beanie, a headband, or a visor is stamped as its own shape, sitting on the forehead, inside a dark outline. The id hash is unchanged, so Willa is still Willa.
+
+**Contact shadow.** The shadow is not painted into the 32×40 frame. If it were, the walk bob would lift the shadow off the grass. `contactShadowRects` in `artPolish.js` returns two whole-pixel bands. `Overworld.js` draws them under every pair of feet.
+
+**What did not change.** Collision, door boxes, and plain gray `"r"` roads are untouched. The save key is still `brick-city-save-v1`. `prefers-reduced-motion` still freezes the pennant breeze and the gold-mat "A"; the walk cycle only plays while you hold a direction.
+
+Read `runnerFrameRows` next to `src/game/art.sprites.test.js` if you want to change a face. Dump one frame, edit the letters, run the test. The test is the picture's proof.

@@ -20,7 +20,7 @@
  * travel, or save.
  *
  * Draw order, back to front: map, pond shimmer, felt-pennant tips,
- * foot shadows, dust, runners, then a full-screen time-of-day grade,
+ * pixel foot shadows, dust, runners, then a full-screen time-of-day grade,
  * then (dusk and night only) the window and streetlamp glows. The glows
  * are last so the dark wash does not paint over the lamps. Win confetti
  * is a screen-space layer on top of that, and it does not take clicks.
@@ -37,7 +37,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { RUNNER_FRAMES, RUNNER_H, RUNNER_W, ambientStringLights, feltPennantAnchors, makeRunnerSheet, npcLook, renderWorld, runnerLook } from "@/game/art";
-import { feltPennantFly, hexColor, waterGlints } from "@/game/artPolish";
+import { contactShadowRects, feltPennantFly, hexColor, waterGlints } from "@/game/artPolish";
 import { CONFETTI_MS, pieceCount, spawnPieces, stepPieces } from "@/game/confetti";
 import {
   TILE,
@@ -322,10 +322,17 @@ export const Overworld = forwardRef(function Overworld({ initialPosition }, ref)
       }
 
       function paintShadow(x, y) {
-        shadows.beginPath();
-        shadows.ellipse(x, y - 2, 12, 5).fill({ color: 0x14200c, alpha: 0.2 });
-        shadows.beginPath();
-        shadows.ellipse(x, y - 2, 7, 3).fill({ color: 0x10180a, alpha: 0.32 });
+        // Integer rectangles, not ellipses. An ellipse anti-aliases into
+        // a muddy oval; two pixel bands sit on the tile the way a GBC
+        // contact shadow does. The rects come from artPolish so a test
+        // can check they stay on whole pixels.
+        for (const band of contactShadowRects(x, y)) {
+          shadows.beginPath();
+          shadows.rect(band.x, band.y, band.w, band.h).fill({
+            color: hexColor(band.color),
+            alpha: band.alpha,
+          });
+        }
       }
 
       function syncActors() {

@@ -213,7 +213,7 @@ describe("npc silhouettes", () => {
     expect(bib.join("")).toContain("o");
 
     const pack = applyNpcStyle(rows, { hat: "cap", gear: "pack" }, "up");
-    expect(pack.join("")).toContain("d");
+    expect(pack.join("")).toContain("A");
     expect(pack.join("")).toContain("o");
 
     const jacket = applyNpcStyle(rows, { hat: "cap", gear: "jacket" }, "down");
